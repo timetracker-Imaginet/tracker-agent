@@ -1,0 +1,8 @@
+{
+  "api": "http://localhost:4001",
+  "test": {
+    "_note": "TESTING ONLY. Idle after 1 minute and the break question after EVERY break (any length). Remove this whole block before staff rollout.",
+    "idleSeconds": 60,
+    "breakAskSeconds": 1
+  }
+}

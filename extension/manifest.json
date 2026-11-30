@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "ImagiNET Time Tracker",
+  "short_name": "Time Tracker",
+  "version": "0.1.1",
+  "description": "Tells the ImagiNET Time Tracker agent on this computer which website is open. Data stays on this computer; only sites on the company list are reported.",
+  "icons": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" },
+  "background": { "service_worker": "background.js" },
+  "permissions": ["tabs", "alarms"],
+  "host_permissions": ["http://127.0.0.1:47821/*"],
+  "content_scripts": [{ "matches": ["http://*/*", "https://*/*"], "js": ["video.js"], "run_at": "document_idle", "all_frames": false }],
+  "incognito": "spanning"
+}

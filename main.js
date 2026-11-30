@@ -1,0 +1,380 @@
+// Time Tracker desktop agent.
+// Notices system activity (start, sleep/wake, lock/unlock, idle, shutdown), keeps a local log,
+// and sends every event to the tracker server. Events wait on disk while the server can't be reached.
+const { app, BrowserWindow, Tray, Menu, nativeImage, powerMonitor, ipcMain, shell, screen } = require('electron')
+const crypto = require('crypto')
+const fs = require('fs')
+const path = require('path')
+
+// One fixed data folder (sign-in, waiting events, log) for the test build and the installed app alike.
+app.setPath('userData', path.join(app.getPath('appData'), 'time-tracker-agent'))
+const sync = require('./sync') // reads its files from userData, so it is loaded after the line above
+const claude = require('./claude')
+const usage = require('./usage')
+const location = require('./location')
+let locHooks = null, locWin = null
+
+// One-time "allow location?" window (shown only if the computer's location is off, and only once).
+function askLocation() {
+  if (locWin && !locWin.isDestroyed()) return locWin.focus()
+  locWin = new BrowserWindow({
+    width: 440, height: 330, resizable: false, minimizable: false, maximizable: false, title: 'Time Tracker – location',
+    autoHideMenuBar: true, backgroundColor: '#07060B', alwaysOnTop: true,
+    icon: path.join(__dirname, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
+  })
+  locWin.loadFile('locask.html')
+  locWin.on('closed', () => { locWin = null })
+}
+
+// Check-in greeting (design: Time-Tracker-web/design/agent-greeting-popup.html). A small card slides in at the
+// bottom-right and closes itself after 10 s.
+//   first start / wake / unlock of the day  → "Good morning, Hema · You're checked in at 09:02"
+//   PC started again later the same day     → "Welcome back · Tracking resumed"
+//   server not reachable                    → same greeting, "saved offline"
+// TESTING: agent-config.json test.greetEveryTime = true shows it on every start / wake / unlock.
+let greetWin = null
+async function greet(trigger = 'start') {
+  const device = sync.loadDevice()
+  if (!device || (greetWin && !greetWin.isDestroyed())) return
+  if (loadPending().length) return // the break question comes first; greet() runs again once it is answered
+  const file = path.join(app.getPath('userData'), 'greeted.json')
+  const day = new Date().toLocaleDateString('en-CA')
+  let last = ''
+  try { last = JSON.parse(fs.readFileSync(file, 'utf8')).day } catch { /* never greeted */ }
+  const firstToday = last !== day
+  // Later in the day: only a real PC start (agent started at sign-in) says "welcome back"; wake/unlock stays quiet.
+  if (!firstToday && !TEST.greetEveryTime && !(trigger === 'start' && HIDDEN)) return
+  try { fs.writeFileSync(file, JSON.stringify({ day })) } catch { /* shown again next time, harmless */ }
+
+  const t = await sync.today() // null when the server can't be reached
+  const mode = !t ? 'off' : firstToday ? 'first' : 'back'
+  const query = { mode, name: device.user?.name || '', at: t?.firstIn || new Date().toISOString(), place: t?.place || '', worked: String(t?.workMinutes || 0) }
+
+  const W = 384, H = 252, area = screen.getPrimaryDisplay().workArea
+  greetWin = new BrowserWindow({
+    width: W, height: H, x: area.x + area.width - W - 10, y: area.y + area.height - H - 10,
+    frame: false, transparent: true, resizable: false, minimizable: false, maximizable: false, skipTaskbar: true,
+    alwaysOnTop: true, focusable: true, show: false, title: 'Time Tracker',
+    icon: path.join(__dirname, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
+  })
+  greetWin.loadFile('greet.html', { query })
+  greetWin.once('ready-to-show', () => greetWin.showInactive()) // don't steal the keyboard from what the person is doing
+  greetWin.on('closed', () => { greetWin = null })
+}
+
+// Started by Windows at sign-in or by the restart task: stay in the tray, don't pop the window up.
+const HIDDEN = process.argv.includes('--hidden')
+
+// TESTING ONLY: agent-config.json "test" can shorten the timings in an installed build
+// (e.g. { "idleSeconds": 60, "breakAskSeconds": 60 }). Remove the "test" block before any staff rollout.
+const TEST = (() => { try { return require('./agent-config.json').test || {} } catch { return {} } })()
+
+// Idle grace in seconds: no activity for this long = idle, counted from when activity stopped.
+// 10 minutes for real use; IDLE_SECONDS=60 or the test config makes testing quicker.
+const IDLE_SECONDS = Number(process.env.IDLE_SECONDS) || Number(TEST.idleSeconds) || 600
+const IDLE_CHECK_MS = 10 * 1000
+const HEARTBEAT_MS = 60 * 1000
+const SEND_MS = 30 * 1000
+// Breaks of at least this long (idle, locked, sleep or PC off) must be explained when the person is back:
+// a full-screen question they cannot skip or close. Shorter breaks are only recorded. BREAK_ASK_SECONDS to test quicker.
+const BREAK_ASK_SECONDS = Number(process.env.BREAK_ASK_SECONDS) || Number(TEST.breakAskSeconds) || 15 * 60
+const REASONS = ['lunch', 'tea', 'personal', 'meeting', 'client_call', 'training', 'work_away', 'pc_issue', 'other']
+
+// Only one agent per computer. The restart task starts a copy every 5 minutes "just in case": that copy must
+// stop IMMEDIATELY. app.quit() is not enough (it still runs the start-up code below and writes to the same files),
+// so exit at once.
+if (!app.requestSingleInstanceLock()) app.exit(0)
+
+let tray, win, logFile, idle = false
+let awaySince = null, locked = false // break-question state; open questions live in pending-asks.json
+let askWins = []
+let status = { ok: true, waiting: 0, error: '', lastSent: null }
+const events = [] // shown in the window (heartbeats are not shown)
+
+// Event names as the server knows them, and how they are shown.
+const LABELS = {
+  agent_start: 'Agent started', agent_quit: 'Agent closed',
+  suspend: 'Sleep', resume: 'Wake', lock: 'Screen locked', unlock: 'Screen unlocked',
+  idle_start: 'Idle started', idle_end: 'Back to work', shutdown: 'Shutdown / sign-out',
+  break_reason: 'Break reason given',
+}
+const AWAY = ['suspend', 'lock', 'idle_start', 'shutdown']
+
+function record(type, detail) {
+  const e = { id: crypto.randomUUID(), type, at: new Date().toISOString(), ...(detail ? { detail } : {}) }
+  sync.enqueue(e)
+  if (type === 'heartbeat') return
+  trackBreak(type, e)
+  const shown = { ...e, label: LABELS[type] || type }
+  events.push(shown)
+  if (events.length > 500) events.shift()
+  try { fs.appendFileSync(logFile, JSON.stringify(shown) + '\n') } catch { /* log is best effort */ }
+  send('event', shown)
+  updateTray()
+  sendNow()
+}
+
+async function sendNow() {
+  const r = await sync.flush()
+  status = { ok: r.ok, waiting: r.waiting, error: r.error || '', lastSent: r.ok ? new Date().toISOString() : status.lastSent }
+  if (r.signedOut) openWindow() // token missing or revoked: ask to sign in
+  send('status', publicState())
+  if (r.ok) refreshToday()
+}
+
+// Today's totals from the server, for the timer ring and day strip in the window.
+let todayData = null, todayAt = 0
+async function refreshToday() {
+  if (Date.now() - todayAt < 15 * 1000) return // at most every 15 s
+  todayAt = Date.now()
+  const t = await sync.today()
+  if (t) { todayData = t; send('today', t) }
+}
+
+// Remembers when the person went away; when they are back (and the screen is unlocked)
+// after a long enough break, asks what it was.
+function trackBreak(type, e) {
+  if (type === 'lock') locked = true
+  if (type === 'unlock') locked = false
+  if (['lock', 'suspend', 'idle_start'].includes(type) && !awaySince) {
+    awaySince = type === 'idle_start' && e.detail?.idleSince ? Date.parse(e.detail.idleSince) : Date.parse(e.at)
+  }
+  // Claude started working again while the person is away: that is work, but nobody is back to ask.
+  if (type === 'idle_end' && e.detail?.by === 'claude') { awaySince = null; return }
+  if ((type === 'unlock' || type === 'resume') && locHooks) locHooks.onResume() // back at work: note the place again
+  if (['unlock', 'resume', 'idle_end'].includes(type) && awaySince && !locked) {
+    const from = awaySince, to = Date.parse(e.at)
+    awaySince = null
+    if (to - from >= BREAK_ASK_SECONDS * 1000) addQuestion(from, to)
+  }
+}
+
+// ---- Long-break questions: saved on disk, so killing or restarting the agent doesn't skip them ----
+const pendingFile = () => path.join(app.getPath('userData'), 'pending-asks.json')
+function loadPending() { try { return JSON.parse(fs.readFileSync(pendingFile(), 'utf8')) } catch { return [] } }
+function savePending(list) { try { fs.writeFileSync(pendingFile(), JSON.stringify(list)) } catch { /* retried on next change */ } }
+
+function addQuestion(from, to) {
+  if (!sync.loadDevice()) return // not signed in: nothing is tracked for anyone yet
+  const list = loadPending()
+  list.push({ id: crypto.randomUUID(), from: new Date(from).toISOString(), to: new Date(to).toISOString() })
+  savePending(list)
+  showQuestion()
+}
+
+// PC was off or the agent was not running: on start, a gap of the same office day counts as a break too.
+const aliveFile = () => path.join(app.getPath('userData'), 'last-alive.json')
+function markAlive() { try { fs.writeFileSync(aliveFile(), JSON.stringify({ at: Date.now() })) } catch { /* best effort */ } }
+function checkGapOnStart() {
+  try {
+    const { at } = JSON.parse(fs.readFileSync(aliveFile(), 'utf8'))
+    const now = Date.now()
+    const sameDay = new Date(at).toDateString() === new Date(now).toDateString()
+    if (sameDay && now - at >= BREAK_ASK_SECONDS * 1000) addQuestion(at, now)
+  } catch { /* first start */ }
+}
+
+// Full-screen question on every monitor. It cannot be closed, minimised or skipped;
+// it stays on top and takes focus back until the first open question is answered.
+function showQuestion() {
+  if (!loadPending().length) return closeQuestion()
+  if (askWins.length) { askWins.forEach(w => !w.isDestroyed() && w.webContents.send('ask-refresh')); return }
+  const primary = screen.getPrimaryDisplay()
+  for (const d of screen.getAllDisplays()) {
+    const main = d.id === primary.id
+    const w = new BrowserWindow({
+      ...d.bounds, frame: false, resizable: false, movable: false, minimizable: false, maximizable: false, closable: false,
+      fullscreenable: true, skipTaskbar: true, alwaysOnTop: true, kiosk: main, backgroundColor: '#000000', show: false,
+      icon: path.join(__dirname, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
+      webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
+    })
+    w.setAlwaysOnTop(true, 'screen-saver')
+    w.setVisibleOnAllWorkspaces(true)
+    w.loadFile('ask.html', { query: { main: main ? '1' : '0' } })
+    // Cover the WHOLE screen including the Windows taskbar (user found the taskbar still clickable → Task Manager).
+    // Kiosk / full screen only take effect once the window is shown, so they are applied after show().
+    w.once('ready-to-show', () => {
+      w.show()
+      w.setFullScreen(true)
+      if (main) { w.setKiosk(true); w.focus() }
+      w.setAlwaysOnTop(true, 'screen-saver')
+      w.moveTop()
+    })
+    w.on('close', e => { if (!w.answered) e.preventDefault() }) // Alt+F4 and similar do nothing
+    w.isMainAsk = main
+    askWins.push(w)
+  }
+  // Something else took the front (Alt+Tab, Win key, another program): bring the question back.
+  clearInterval(showQuestion.guard)
+  showQuestion.guard = setInterval(() => {
+    for (const w of askWins) {
+      if (w.isDestroyed()) continue
+      if (!w.isVisible()) w.show()
+      if (!w.isFullScreen()) w.setFullScreen(true) // someone un-fullscreened it: cover the taskbar again
+      if (w.isMainAsk && !w.isKiosk()) w.setKiosk(true)
+      w.setAlwaysOnTop(true, 'screen-saver')
+      w.moveTop()
+      if (w.isMainAsk && !w.isFocused()) w.focus()
+    }
+  }, 1000)
+}
+
+function closeQuestion() {
+  clearInterval(showQuestion.guard)
+  for (const w of askWins) if (!w.isDestroyed()) { w.answered = true; w.setKiosk(false); w.destroy() }
+  askWins = []
+}
+
+function publicState() {
+  const d = sync.loadDevice()
+  return { signedIn: !!d, user: d?.user || null, deviceName: d?.deviceName || null, api: sync.API, ...status }
+}
+
+function send(channel, data) { if (win && !win.isDestroyed()) win.webContents.send(channel, data) }
+
+// Tray icon: the ImagiNET dome; a greyed copy while the person is away.
+const ICONS = {}
+function icon(away) {
+  const k = away ? 'tray-away.png' : 'tray.png'
+  return ICONS[k] ||= nativeImage.createFromPath(path.join(__dirname, 'assets', k)).resize({ width: 16, height: 16, quality: 'best' })
+}
+
+const isAway = () => {
+  const last = [...events].reverse().find(e => e.type !== 'agent_start')
+  return !!last && AWAY.includes(last.type)
+}
+
+function updateTray() {
+  if (!tray) return
+  const a = isAway()
+  tray.setImage(icon(a))
+  tray.setToolTip(`Time Tracker: ${a ? 'away' : 'working'}`)
+}
+
+function openWindow() {
+  if (win && !win.isDestroyed()) { win.show(); win.focus(); return }
+  win = new BrowserWindow({
+    width: 400, height: 640, minWidth: 360, minHeight: 560, title: 'Time Tracker', autoHideMenuBar: true, backgroundColor: '#07060B',
+    icon: path.join(__dirname, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
+  })
+  win.loadFile('index.html')
+  // Windows sends no powerMonitor 'shutdown'; a window's 'session-end' covers shutdown/restart/sign-out there.
+  win.on('session-end', () => { record('shutdown'); sync.flush() })
+  // Closing the window only hides it; the agent keeps running in the tray.
+  win.on('close', e => { if (!app.isQuitting) { e.preventDefault(); win.hide() } })
+}
+
+app.whenReady().then(() => {
+  logFile = path.join(app.getPath('userData'), 'activity.log')
+  // Installed app: start with the computer, quietly in the tray.
+  if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] })
+
+  tray = new Tray(icon(false))
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Show activity', click: openWindow },
+    // Staff get no log file and no way to quit the installed agent; the test build keeps both for developing.
+    ...(app.isPackaged ? [] : [
+      { label: 'Open log file (test build only)', click: () => shell.showItemInFolder(logFile) },
+      { type: 'separator' },
+      { label: 'Quit (test build only)', click: () => { app.isQuitting = true; app.quit() } },
+    ]),
+  ]))
+  tray.on('click', openWindow)
+
+  // The question window asks for the oldest open question; answering it removes it and shows the next.
+  ipcMain.handle('ask-info', () => { const list = loadPending(); return list.length ? { ...list[0], left: list.length } : null })
+  ipcMain.handle('answer', (_e, { id, reason, note } = {}) => {
+    const list = loadPending()
+    const q = list.find(x => x.id === id)
+    const text = String(note || '').trim().slice(0, 200)
+    if (!q || !REASONS.includes(reason)) return { ok: false, error: 'Pick one of the options.' }
+    if (reason === 'other' && text.length < 5) return { ok: false, error: 'Type the reason (at least 5 letters).' }
+    record('break_reason', { reason, ...(reason === 'other' ? { note: text } : {}), from: q.from, to: q.to })
+    savePending(list.filter(x => x.id !== id))
+    showQuestion() // next one, or close when none are left
+    greet('answer') // after the last answer, the day's greeting (if not shown yet)
+    return { ok: true }
+  })
+  ipcMain.handle('init', () => {
+    refreshToday()
+    return { events, logFile: app.isPackaged ? '' : logFile, idleSeconds: IDLE_SECONDS, state: publicState(), claude: claude.isWorking(), today: todayData }
+  })
+  ipcMain.handle('pair', async (_e, { email, password }) => {
+    try {
+      await sync.pair(String(email || ''), String(password || ''))
+      sendNow()
+      return { ok: true, state: publicState() }
+    } catch (e) {
+      return { ok: false, error: e.status ? e.message : 'Cannot reach the server. Check the internet connection.' }
+    }
+  })
+
+  // Windows often reports the same lock/unlock twice in a row; a repeat within 3 s is ignored.
+  const lastSeen = {}
+  const map = { suspend: 'suspend', resume: 'resume', 'lock-screen': 'lock', 'unlock-screen': 'unlock', shutdown: 'shutdown' }
+  for (const [from, to] of Object.entries(map)) powerMonitor.on(from, () => {
+    const now = Date.now()
+    if (now - (lastSeen[to] || 0) < 3000) return
+    lastSeen[to] = now
+    record(to)
+    if (to === 'resume' || to === 'unlock') setTimeout(() => greet(to), 1500) // first wake/unlock of the day
+  })
+
+  // Idle = no mouse or keyboard input AND Claude not working, for IDLE_SECONDS.
+  // Claude working counts as work however long it runs; a locked screen is a break either way.
+  claude.start()
+  let claudeShown = null
+  setInterval(() => {
+    const now = Date.now()
+    const inputAt = now - powerMonitor.getSystemIdleTime() * 1000
+    const aiAt = claude.lastActive()
+    const aiBusy = claude.isWorking(now)
+    const lastActivity = Math.max(inputAt, aiBusy ? now : aiAt)
+    if (!idle && now - lastActivity >= IDLE_SECONDS * 1000) {
+      idle = true
+      record('idle_start', { idleSince: new Date(lastActivity).toISOString() })
+    } else if (idle && now - inputAt < IDLE_SECONDS * 1000) {
+      idle = false
+      record('idle_end')
+    } else if (idle && aiBusy && !locked) {
+      idle = false
+      record('idle_end', { by: 'claude' })
+    }
+    if (aiBusy !== claudeShown) { claudeShown = aiBusy; send('claude', aiBusy) }
+  }, IDLE_CHECK_MS)
+
+  // "I'm still running": the server uses the last heartbeat as the logout time if no clean event arrives.
+  // Each heartbeat carries small natural signals (seconds since input, Claude busy, PC up-time),
+  // so the server can spot forged or scripted days that look "too perfect".
+  setInterval(() => {
+    record('heartbeat', { idle: powerMonitor.getSystemIdleTime(), ai: claude.isWorking(), up: Math.round(require('os').uptime()), ...usage.signals() })
+    markAlive()
+  }, HEARTBEAT_MS)
+  setInterval(() => { if (sync.waiting()) sendNow() }, SEND_MS)
+
+  record('agent_start', HIDDEN ? { startedBy: 'system' } : undefined)
+  // Check-in / check-out location (Wi-Fi name; exact place only if the location service is on).
+  locHooks = location.start({ enqueue: e => { sync.enqueue(e) }, ask: askLocation, dataDir: app.getPath('userData') })
+  ipcMain.handle('open-tracker', () => openWindow()) // "Open tracker" on the greeting
+  ipcMain.handle('location-answer', (_e, allow) => {
+    location.answer(allow)
+    if (allow) shell.openExternal(location.settingsUrl())
+    if (locWin && !locWin.isDestroyed()) locWin.close()
+  })
+  // Unproductive sites/apps: app in front + browser extension; only matches of the admin's list are reported.
+  usage.start({ sync, enqueue: e => { sync.enqueue(e) }, dataDir: app.getPath('userData') })
+  checkGapOnStart() // PC was off / agent not running for a while today: that break needs a reason too
+  markAlive()
+  showQuestion()    // questions left open before a restart come back
+  setTimeout(() => greet('start'), 3000) // check-in greeting on start
+  // Show the window when someone opened the app themselves, or when this computer still needs signing in.
+  if (!HIDDEN || !sync.loadDevice()) openWindow()
+})
+
+// Already running: a second start by the restart task does nothing; a person opening the app sees the window.
+app.on('second-instance', (_e, argv) => { if (!argv.includes('--hidden')) openWindow() })
+app.on('before-quit', () => { app.isQuitting = true; record('agent_quit'); usage.stop() })
+app.on('window-all-closed', e => e.preventDefault()) // stay in the tray

@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<title>Time Tracker</title>
+<!-- Check-in greeting (DESIGN.md §10, Time-Tracker-web/design/agent-greeting-popup.html).
+     Colours are the DESIGN.md tokens; follows the Windows light/dark setting. -->
+<style>
+  :root { --s:#0D0A12; --s2:#181220; --ln:rgba(185,143,215,.18); --f:#F5F0FA; --f2:#B8AFC7; --f3:#8F869E; --v:#A077C6;
+          --g:linear-gradient(100deg,#68428C,#8C5FB1); --ok:#34D399; --idle:#FBBF24; --c:var(--ok); color-scheme: dark; }
+  @media (prefers-color-scheme: light) {
+    :root { --s:#FFFFFF; --s2:#F7F3FB; --ln:rgba(68,34,104,.14); --f:#1A0833; --f2:#55486B; --f3:#7A6E8F; --v:#7B519D;
+            --g:linear-gradient(100deg,#58317E,#8C5FB1); --ok:#059669; --idle:#B77F08; color-scheme: light; }
+  }
+  * { box-sizing: border-box; margin: 0 }
+  html, body { height: 100%; background: transparent; overflow: hidden }
+  body { font: 400 13px/1.45 Inter, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; color: var(--f); padding: 6px; }
+  .pop { position: relative; height: 100%; background: var(--s); border: 1px solid var(--ln); border-radius: 18px; overflow: hidden;
+         display: flex; flex-direction: column; transform: translateX(110%); opacity: 0;
+         transition: transform .45s cubic-bezier(.2,.8,.2,1), opacity .3s; -webkit-app-region: drag; }
+  .pop.in { transform: none; opacity: 1 }
+  .pop::before { content: ""; position: absolute; inset: 0 0 auto; height: 90px; pointer-events: none;
+                 background: radial-gradient(60% 100% at 30% 0, color-mix(in srgb, var(--v) 28%, transparent), transparent); }
+  button, a { -webkit-app-region: no-drag }
+  .top { position: relative; display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 0 18px }
+  .brand { display: flex; align-items: center; gap: 8px; font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: var(--f3); font-weight: 500 }
+  .x { all: unset; cursor: pointer; color: var(--f3); width: 26px; height: 26px; display: grid; place-items: center; border-radius: 7px; font-size: 12px }
+  .x:hover { background: var(--s2); color: var(--f) }
+  .x:focus-visible, .btns button:focus-visible { outline: 2px solid var(--v); outline-offset: 2px }
+  .body { position: relative; display: flex; gap: 14px; padding: 12px 18px 6px }
+  .ck { flex: none; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 14%, transparent) }
+  .ck svg { width: 46px; height: 46px }
+  .ck circle { fill: none; stroke: var(--c); stroke-width: 2; stroke-dasharray: 126; stroke-dashoffset: 126; opacity: .9 }
+  .ck path { fill: none; stroke: var(--c); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 30; stroke-dashoffset: 30 }
+  .pop.in .ck circle { animation: dr .7s .35s ease-out forwards }
+  .pop.in .ck path { animation: dr .4s .85s ease-out forwards }
+  @keyframes dr { to { stroke-dashoffset: 0 } }
+  h1 { font: 300 24px/1.15 Outfit, 'Segoe UI Variable Display', 'Segoe UI', sans-serif; letter-spacing: -.01em }
+  .line { margin-top: 4px; color: var(--f2) }
+  .line b, .chip b { font: 400 13px 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace; color: var(--f); font-variant-numeric: tabular-nums }
+  .chip b { font-size: 12px }
+  .meta { position: relative; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 18px 0 }
+  .meta:empty { display: none }
+  .chip { display: inline-flex; align-items: center; gap: 6px; background: var(--s2); color: var(--f2); padding: 3px 10px; border-radius: 99px; font-size: 12px }
+  .chip.idle { color: var(--idle) }
+  .note { position: relative; padding: 12px 18px 0; font-size: 12px; color: var(--f3) }
+  .btns { position: relative; display: flex; gap: 8px; padding: 14px 18px 16px; margin-top: auto }
+  .btns button { all: unset; box-sizing: border-box; cursor: pointer; text-align: center; padding: 9px 0; border-radius: 10px; font-size: 12px; font-weight: 500; transition: .15s }
+  .btns .b1 { flex: 1.4; background: var(--g); color: #fff; box-shadow: 0 6px 16px color-mix(in srgb, var(--v) 35%, transparent) }
+  .btns .b1:hover { transform: translateY(-1px) }
+  .btns .b2 { flex: 1; border: 1px solid var(--ln); color: var(--f2) }
+  .btns .b2:hover { background: var(--s2); color: var(--f) }
+  .cd { height: 3px; background: var(--s2) }
+  .cd i { display: block; height: 100%; width: 100%; background: var(--g); transform-origin: left }
+  .pop.in .cd i { animation: cd var(--secs, 10s) linear forwards }
+  .pop:hover .cd i { animation-play-state: paused }
+  @keyframes cd { to { transform: scaleX(0) } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important } .ck circle, .ck path { stroke-dashoffset: 0 } }
+</style>
+</head>
+<body>
+  <div class="pop" id="pop" role="status" aria-live="polite">
+    <div class="top">
+      <div class="brand"><img src="assets/mark.png" width="16" height="16" alt="">Time Tracker</div>
+      <button class="x" id="cx" aria-label="Dismiss">✕</button>
+    </div>
+    <div class="body">
+      <div class="ck" aria-hidden="true"><svg viewBox="0 0 46 46"><circle cx="23" cy="23" r="20" transform="rotate(-90 23 23)"/><path d="M14 24l6 6 12-13"/></svg></div>
+      <div><h1 id="h"></h1><div class="line" id="ln"></div></div>
+    </div>
+    <div class="meta" id="mt"></div>
+    <div class="note" id="nt"></div>
+    <div class="btns"><button class="b1" id="op">Open tracker</button><button class="b2" id="ds">Dismiss</button></div>
+    <div class="cd"><i></i></div>
+  </div>
+<script>
+  const q = new URLSearchParams(location.search)
+  const $ = id => document.getElementById(id)
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+  const fmt = d => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  const hm = m => `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`
+
+  const mode = q.get('mode') || 'first'            // first = first start today, back = started again later, off = server not reachable
+  const name = (q.get('name') || '').trim().split(/\s+/)[0]
+  const at = q.get('at') ? new Date(q.get('at')) : new Date()
+  const place = q.get('place')
+  const worked = Number(q.get('worked') || 0)
+  const h = new Date().getHours()
+  const hello = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
+  const who = name ? `, ${esc(name)}` : ''
+  const end = new Date(at.getTime() + 9 * 3600 * 1000)
+
+  if (mode === 'back') {
+    $('h').innerHTML = `Welcome back${who}`
+    $('ln').innerHTML = `Tracking resumed. Checked in at <b>${fmt(at)}</b>`
+    $('mt').innerHTML = (worked ? `<span class="chip">${hm(worked)} worked today</span>` : '') + (place ? `<span class="chip">📍 ${esc(place)}</span>` : '')
+    $('nt').textContent = 'No new check-in was recorded.'
+  } else if (mode === 'off') {
+    document.documentElement.style.setProperty('--c', 'var(--idle)')
+    $('h').innerHTML = `${hello}${who}`
+    $('ln').innerHTML = `Checked in at <b>${fmt(at)}</b> (saved offline)`
+    $('mt').innerHTML = '<span class="chip idle">● Offline</span><span class="chip">Will sync when connected</span>'
+    $('nt').textContent = 'Your time is safe on this computer.'
+    document.documentElement.style.setProperty('--secs', '14s')
+  } else {
+    $('h').innerHTML = `${hello}${who}`
+    $('ln').innerHTML = `You’re checked in at <b>${fmt(at)}</b>`
+    $('mt').innerHTML = (place ? `<span class="chip">📍 ${esc(place)}</span>` : '') + `<span class="chip">Day ends about <b>${fmt(end)}</b></span>`
+    $('nt').textContent = 'Tracking has started.'
+  }
+
+  // Slides in, closes itself after 10 s (14 s offline). Hovering pauses it; leaving gives 3 more seconds.
+  const pop = $('pop')
+  const secs = mode === 'off' ? 14 : 10
+  let timer
+  const close = () => { pop.classList.remove('in'); setTimeout(() => window.close(), 350) }
+  setTimeout(() => { pop.classList.add("in"); timer = setTimeout(close, secs * 1000 + 400) }, 150)
+  pop.addEventListener('mouseenter', () => clearTimeout(timer))
+  pop.addEventListener('mouseleave', () => { clearTimeout(timer); timer = setTimeout(close, 3000) })
+  $('cx').onclick = close
+  $('ds').onclick = close
+  $('op').onclick = () => { window.agent?.openTracker?.(); close() }
+  $('op').focus()
+</script>
+</body>
+</html>

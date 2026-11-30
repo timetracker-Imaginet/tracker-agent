@@ -1,0 +1,107 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self'">
+<title>Time Tracker – what was this break?</title>
+<style>
+  :root { --bg: #000; --panel: #0d0a12; --line: #2c2440; --text: #ece8f4; --muted: #9a92ad; --brand: #9b5de5; --brand2: #6a2fb8; --err: #ff8a8a; }
+  html, body { height: 100%; }
+  body { margin: 0; font: 15px system-ui, sans-serif; background: var(--bg); color: var(--text); display: grid; place-items: center; user-select: none; }
+  .card { width: min(720px, 92vw); }
+  .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+  .brand img { width: 190px; height: auto; mix-blend-mode: lighten; }
+  .brand span { color: var(--muted); font-size: 13px; }
+  h1 { margin: 0 0 6px; font-size: 26px; }
+  .sub { margin: 0 0 6px; color: var(--muted); }
+  .when { margin: 0 0 22px; font-size: 18px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+  button.opt { font: inherit; padding: 14px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; text-align: left; }
+  button.opt small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; }
+  button.opt.work { border-color: #4a3570; }
+  button.opt:hover, button.opt:focus-visible { border-color: var(--brand); outline: none; box-shadow: 0 0 0 3px rgb(155 93 229 / .25); }
+  button.opt.sel { border-color: var(--brand); background: #1b1230; }
+  .other { margin-top: 12px; display: none; }
+  .other.show { display: block; }
+  textarea { width: 100%; box-sizing: border-box; font: inherit; min-height: 70px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--text); resize: vertical; user-select: text; }
+  textarea:focus { outline: none; border-color: var(--brand); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; }
+  .err { color: var(--err); font-size: 14px; min-height: 1.2em; }
+  .go { font: inherit; font-weight: 600; padding: 12px 22px; border: 0; border-radius: 12px; color: #fff; background: linear-gradient(90deg, var(--brand2), var(--brand)); cursor: pointer; }
+  .go:disabled { opacity: .5; cursor: default; }
+  .note { margin-top: 26px; font-size: 12px; color: #6f6782; }
+  .other-screen { text-align: center; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="card" id="main" hidden>
+  <div class="brand"><img src="assets/logo.png" alt="ImagiNET Ventures"><span>Time Tracker</span></div>
+  <h1>Welcome back. What was this break?</h1>
+  <p class="sub" id="left"></p>
+  <p class="when" id="when"></p>
+  <div class="grid" id="grid">
+    <button class="opt" data-r="lunch">Lunch</button>
+    <button class="opt" data-r="tea">Tea / coffee</button>
+    <button class="opt" data-r="personal">Personal</button>
+    <button class="opt" data-r="pc_issue">PC / power / internet problem</button>
+    <button class="opt work" data-r="meeting">Meeting<small>Counts as work</small></button>
+    <button class="opt work" data-r="client_call">Client call<small>Counts as work</small></button>
+    <button class="opt work" data-r="training">Training / learning<small>Counts as work</small></button>
+    <button class="opt work" data-r="work_away">Work away from desk<small>Counts as work</small></button>
+    <button class="opt" data-r="other">Other<small>Type the reason</small></button>
+  </div>
+  <div class="other" id="otherBox">
+    <textarea id="note" maxlength="200" placeholder="What was the break? (at least 5 letters)"></textarea>
+  </div>
+  <div class="row">
+    <div class="err" id="err" role="alert"></div>
+    <button class="go" id="go" disabled>Submit</button>
+  </div>
+  <p class="note">This must be answered to continue. Your manager sees the reason with your attendance.</p>
+</div>
+<div class="other-screen" id="other" hidden>
+  <p>Answer the Time Tracker question on your main screen to continue.</p>
+</div>
+<script>
+  const $ = id => document.getElementById(id)
+  const isMain = new URLSearchParams(location.search).get('main') === '1'
+  let q = null, pick = null
+
+  const t = s => new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  async function load() {
+    q = await window.agent.askInfo()
+    if (!q) return
+    pick = null; $('note').value = ''; $('err').textContent = ''
+    document.querySelectorAll('.opt').forEach(b => b.classList.remove('sel'))
+    $('otherBox').classList.remove('show'); $('go').disabled = true
+    const mins = Math.round((Date.parse(q.to) - Date.parse(q.from)) / 60000)
+    const h = Math.floor(mins / 60), m = mins % 60
+    $('when').textContent = `You were away ${t(q.from)} – ${t(q.to)} (${h ? `${h} h ` : ''}${m} min)`
+    $('left').textContent = q.left > 1 ? `${q.left} breaks need a reason. This is the first.` : ''
+  }
+
+  document.querySelectorAll('.opt').forEach(b => b.addEventListener('click', () => {
+    pick = b.dataset.r
+    document.querySelectorAll('.opt').forEach(x => x.classList.toggle('sel', x === b))
+    $('otherBox').classList.toggle('show', pick === 'other')
+    if (pick === 'other') $('note').focus()
+    check()
+  }))
+  $('note').addEventListener('input', check)
+  function check() { $('go').disabled = !pick || (pick === 'other' && $('note').value.trim().length < 5) }
+
+  $('go').addEventListener('click', async () => {
+    $('go').disabled = true
+    const r = await window.agent.answer(q.id, pick, $('note').value)
+    if (!r.ok) { $('err').textContent = r.error; check(); return }
+    load() // next open question, if any (the window closes when none are left)
+  })
+
+  // Escape and similar keys do nothing here.
+  window.addEventListener('keydown', e => { if (e.key === 'Escape') e.preventDefault() })
+
+  if (isMain) { $('main').hidden = false; load(); window.agent.onAskRefresh(load) }
+  else $('other').hidden = false
+</script>
+</body>
+</html>
