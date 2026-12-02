@@ -123,7 +123,7 @@ function record(type, detail) {
 async function sendNow() {
   const r = await sync.flush()
   status = { ok: r.ok, waiting: r.waiting, error: r.error || '', lastSent: r.ok ? new Date().toISOString() : status.lastSent }
-  if (r.signedOut) openWindow() // token missing or revoked: ask to sign in
+  if (r.signedOut) { openWindow(); closeWidget() } // token missing or revoked: ask to sign in, drop the widget
   send('status', publicState())
   pushWidget()
   if (r.ok) refreshToday()
@@ -328,8 +328,11 @@ function createWidget() {
   widgetWin.setVisibleOnAllWorkspaces(true)
   widgetWin.loadFile('widget.html')
   widgetWin.once('ready-to-show', () => widgetWin.showInactive())
+  widgetWin.webContents.on('did-finish-load', () => { pushWidget(); refreshToday() }) // show the current total at once
   widgetWin.on('closed', () => { widgetWin = null })
 }
+// Role revoked or signed out: the widget is for tracked employees only, so take it away at once.
+function closeWidget() { if (widgetWin && !widgetWin.isDestroyed()) widgetWin.destroy() }
 
 // Keep the widget's right edge and top fixed while it grows/shrinks with the chosen mode, and clamp on-screen.
 function anchorWidget(w, h) {
@@ -478,8 +481,10 @@ app.whenReady().then(() => {
   setInterval(() => {
     record('heartbeat', { idle: powerMonitor.getSystemIdleTime(), ai: claude.isWorking(), up: Math.round(require('os').uptime()), ...usage.signals() })
     markAlive()
+    refreshToday() // heartbeats return early from record(), so refresh the running total here (for the window + widget)
   }, HEARTBEAT_MS)
-  setInterval(() => { if (sync.waiting()) sendNow() }, SEND_MS)
+  // Keep today's totals fresh for the window and the floating widget even on a steady day with no new events.
+  setInterval(() => { if (sync.waiting()) sendNow(); else refreshToday() }, SEND_MS)
 
   record('agent_start', HIDDEN ? { startedBy: 'system' } : undefined)
   checkInstall()
@@ -489,7 +494,7 @@ app.whenReady().then(() => {
   ipcMain.handle('open-tracker', () => openWindow()) // "Open tracker" on the greeting / widget
 
   // Floating widget: initial state, live drag of the OS window, content-driven sizing, remembered mode.
-  ipcMain.handle('widget-init', () => widgetState())
+  ipcMain.handle('widget-init', () => { refreshToday(); return widgetState() })
   ipcMain.on('widget-resize', (_e, { w, h } = {}) => { if (w > 0 && h > 0) anchorWidget(Math.round(w), Math.round(h)) })
   ipcMain.on('widget-drag', (_e, { dx, dy } = {}) => {
     if (!widgetWin || widgetWin.isDestroyed()) return
