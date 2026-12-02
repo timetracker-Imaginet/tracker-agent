@@ -1,0 +1,49 @@
+name: Build & Release
+
+# Builds the desktop agent for Windows and macOS on GitHub's cloud machines and
+# publishes the installers to the public time-tracker-releases repo (configured in
+# package.json "build.publish"). Builds are UNSIGNED (free plan): Windows shows a
+# SmartScreen prompt, macOS shows a Gatekeeper prompt (right-click -> Open).
+#
+# Trigger: push a version tag that matches the version in package.json, e.g.
+#   git tag v0.5.0 && git push origin v0.5.0
+# or run it manually from the Actions tab (workflow_dispatch).
+#
+# Requires one repository secret: GH_RELEASE_TOKEN
+#   A fine-grained PAT with "Contents: Read and write" on hema2611/time-tracker-releases.
+#   (The default GITHUB_TOKEN only grants access to THIS repo, not the releases repo.)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  release:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build and publish installer
+        env:
+          # PAT with write access to the releases repo (added as a repo secret).
+          GH_TOKEN: ${{ secrets.GH_RELEASE_TOKEN }}
+          # Unsigned builds: don't look for a code-signing certificate.
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        # No --win/--mac: electron-builder builds for the current runner's OS.
+        run: npx electron-builder --publish always
