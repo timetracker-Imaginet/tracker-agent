@@ -10,5 +10,9 @@
 !macroend
 
 !macro customUnInstall
+  ; A real removal (not an update): let the agent tell the server it is being uninstalled.
+  ${ifNot} ${isUpdated}
+    ExecWait '"$INSTDIR\Time Tracker.exe" --uninstalling'
+  ${endIf}
   nsExec::Exec 'schtasks /Delete /F /TN "Time Tracker agent restart"'
 !macroend

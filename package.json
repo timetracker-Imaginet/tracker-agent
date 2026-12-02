@@ -14,6 +14,9 @@
   },
   "license": "UNLICENSED",
   "type": "commonjs",
+  "dependencies": {
+    "electron-updater": "^6.3.9"
+  },
   "devDependencies": {
     "electron": "^45.5.0",
     "electron-builder": "^26.0.12"
@@ -23,6 +26,9 @@
     "productName": "Time Tracker",
     "directories": { "output": "dist", "buildResources": "build" },
     "files": ["main.js", "sync.js", "claude.js", "watch.js", "usage.js", "location.js", "locask.html", "greet.html", "preload.js", "index.html", "ask.html", "agent-config.json", "assets/**"],
+    "publish": [
+      { "provider": "github", "owner": "hema2611", "repo": "Desktop-Agent" }
+    ],
     "win": { "target": "nsis", "icon": "assets/icon.ico" },
     "nsis": {
       "oneClick": true,

@@ -66,6 +66,8 @@ async function greet(trigger = 'start') {
 
 // Started by Windows at sign-in or by the restart task: stay in the tray, don't pop the window up.
 const HIDDEN = process.argv.includes('--hidden')
+// Run by the uninstaller (not on updates): report the removal to the server, then exit.
+const UNINSTALLING = process.argv.includes('--uninstalling')
 
 // TESTING ONLY: agent-config.json "test" can shorten the timings in an installed build
 // (e.g. { "idleSeconds": 60, "breakAskSeconds": 60 }). Remove the "test" block before any staff rollout.
@@ -85,7 +87,7 @@ const REASONS = ['lunch', 'tea', 'personal', 'meeting', 'client_call', 'training
 // Only one agent per computer. The restart task starts a copy every 5 minutes "just in case": that copy must
 // stop IMMEDIATELY. app.quit() is not enough (it still runs the start-up code below and writes to the same files),
 // so exit at once.
-if (!app.requestSingleInstanceLock()) app.exit(0)
+if (!app.requestSingleInstanceLock() && !UNINSTALLING) app.exit(0)
 
 let tray, win, logFile, idle = false
 let awaySince = null, locked = false // break-question state; open questions live in pending-asks.json
@@ -95,10 +97,11 @@ const events = [] // shown in the window (heartbeats are not shown)
 
 // Event names as the server knows them, and how they are shown.
 const LABELS = {
-  agent_start: 'Agent started', agent_quit: 'Agent closed',
+  agent_start: 'Agent started', agent_quit: 'Agent closed', agent_installed: 'Agent installed / updated',
   suspend: 'Sleep', resume: 'Wake', lock: 'Screen locked', unlock: 'Screen unlocked',
   idle_start: 'Idle started', idle_end: 'Back to work', shutdown: 'Shutdown / sign-out',
   break_reason: 'Break reason given',
+  agent_update_available: 'Update found', agent_update_ready: 'Update ready (installs on restart)',
 }
 const AWAY = ['suspend', 'lock', 'idle_start', 'shutdown']
 
@@ -250,7 +253,7 @@ function updateTray() {
   if (!tray) return
   const a = isAway()
   tray.setImage(icon(a))
-  tray.setToolTip(`Time Tracker: ${a ? 'away' : 'working'}`)
+  tray.setToolTip(`Time Tracker: ${a ? 'away' : 'working'}${updateReady ? ` · update ${updateReady} ready, installs on restart` : ''}`)
 }
 
 function openWindow() {
@@ -267,7 +270,56 @@ function openWindow() {
   win.on('close', e => { if (!app.isQuitting) { e.preventDefault(); win.hide() } })
 }
 
+// Uninstall: one 'agent_uninstall' event, sent at once if the server answers within a few seconds.
+// If it can't be sent, it stays in the outbox on disk and goes out if the agent is ever installed again.
+async function reportUninstall() {
+  if (sync.loadDevice()) {
+    sync.enqueue({ id: crypto.randomUUID(), type: 'agent_uninstall', at: new Date().toISOString(), detail: { version: app.getVersion() } })
+    await Promise.race([sync.flush(), new Promise(r => setTimeout(r, 8000))])
+  }
+  app.exit(0)
+}
+
+// ---- Auto-update ----
+// Installed builds quietly check GitHub Releases for a newer version, download it in the background,
+// and apply it on the next quit/restart — so the tray never disappears mid-day. Dev runs (electron .)
+// and unpackaged builds skip this entirely. The feed (owner/repo) comes from package.json "build.publish".
+// TESTING: agent-config.json test.updateEveryStart = true checks once more a minute after start.
+let updateReady = null // the version waiting to be installed, shown in the tray tooltip
+function initAutoUpdate() {
+  if (!app.isPackaged) return
+  let autoUpdater
+  try { ({ autoUpdater } = require('electron-updater')) } catch { return } // module not installed: skip, don't crash
+  autoUpdater.autoDownload = true
+  autoUpdater.autoInstallOnAppQuit = true // apply on next quit, not immediately — no disruption
+  autoUpdater.on('update-available', info => record('agent_update_available', { version: info.version, from: app.getVersion() }))
+  autoUpdater.on('update-downloaded', info => {
+    updateReady = info.version
+    updateTray()
+    record('agent_update_ready', { version: info.version, from: app.getVersion() })
+  })
+  autoUpdater.on('error', () => { /* passing error: retried on the next check */ })
+  const check = () => { try { autoUpdater.checkForUpdates() } catch { /* retried next interval */ } }
+  check()
+  setInterval(check, 6 * 60 * 60 * 1000) // every 6 hours
+  if (TEST.updateEveryStart) setTimeout(check, 60 * 1000)
+}
+
+// Installed, reinstalled or updated since the last run? (version + when the program file was written)
+function checkInstall() {
+  const f = path.join(app.getPath('userData'), 'install.json')
+  let stamp = app.getVersion()
+  try { stamp += '|' + Math.round(fs.statSync(process.execPath).birthtimeMs) } catch { /* version only */ }
+  let prev = null
+  try { prev = JSON.parse(fs.readFileSync(f, 'utf8')) } catch { /* first run */ }
+  if (prev?.stamp === stamp) return
+  const previous = prev?.version || null
+  record('agent_installed', { version: app.getVersion(), previous, kind: !prev ? 'first' : previous === app.getVersion() ? 'reinstall' : 'update' })
+  try { fs.writeFileSync(f, JSON.stringify({ stamp, version: app.getVersion() })) } catch { /* asked again next start */ }
+}
+
 app.whenReady().then(() => {
+  if (UNINSTALLING) return reportUninstall()
   logFile = path.join(app.getPath('userData'), 'activity.log')
   // Installed app: start with the computer, quietly in the tray.
   if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] })
@@ -356,6 +408,8 @@ app.whenReady().then(() => {
   setInterval(() => { if (sync.waiting()) sendNow() }, SEND_MS)
 
   record('agent_start', HIDDEN ? { startedBy: 'system' } : undefined)
+  checkInstall()
+  initAutoUpdate() // installed builds only: check GitHub Releases for a newer version
   // Check-in / check-out location (Wi-Fi name; exact place only if the location service is on).
   locHooks = location.start({ enqueue: e => { sync.enqueue(e) }, ask: askLocation, dataDir: app.getPath('userData') })
   ipcMain.handle('open-tracker', () => openWindow()) // "Open tracker" on the greeting
