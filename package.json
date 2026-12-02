@@ -27,7 +27,7 @@
     "directories": { "output": "dist", "buildResources": "build" },
     "files": ["main.js", "sync.js", "claude.js", "watch.js", "usage.js", "location.js", "locask.html", "greet.html", "preload.js", "index.html", "ask.html", "agent-config.json", "assets/**"],
     "publish": [
-      { "provider": "github", "owner": "hema2611", "repo": "Time-Tracker-agent" }
+      { "provider": "github", "owner": "hema2611", "repo": "Time-Tracker-agent", "releaseType": "release" }
     ],
     "win": { "target": "nsis", "icon": "assets/icon.ico" },
     "nsis": {
