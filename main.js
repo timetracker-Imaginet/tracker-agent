@@ -116,6 +116,7 @@ function record(type, detail) {
   try { fs.appendFileSync(logFile, JSON.stringify(shown) + '\n') } catch { /* log is best effort */ }
   send('event', shown)
   updateTray()
+  pushWidget()
   sendNow()
 }
 
@@ -124,6 +125,7 @@ async function sendNow() {
   status = { ok: r.ok, waiting: r.waiting, error: r.error || '', lastSent: r.ok ? new Date().toISOString() : status.lastSent }
   if (r.signedOut) openWindow() // token missing or revoked: ask to sign in
   send('status', publicState())
+  pushWidget()
   if (r.ok) refreshToday()
 }
 
@@ -133,7 +135,7 @@ async function refreshToday() {
   if (Date.now() - todayAt < 15 * 1000) return // at most every 15 s
   todayAt = Date.now()
   const t = await sync.today()
-  if (t) { todayData = t; send('today', t) }
+  if (t) { todayData = t; send('today', t); pushWidget() }
 }
 
 // Remembers when the person went away; when they are back (and the screen is unlocked)
@@ -270,6 +272,77 @@ function openWindow() {
   win.on('close', e => { if (!app.isQuitting) { e.preventDefault(); win.hide() } })
 }
 
+// ---- Floating widget ----
+// A small frameless, transparent, always-on-top pill that sits on top of every window so the person
+// always sees whether they are being tracked and the day's running total. Draggable; click cycles
+// dot → pill → expanded. It never lets anyone pause tracking — status is read from the agent only.
+let widgetWin = null
+const widgetPosFile = () => path.join(app.getPath('userData'), 'widget.json')
+function loadWidgetState() { try { return JSON.parse(fs.readFileSync(widgetPosFile(), 'utf8')) } catch { return {} } }
+function saveWidgetState(patch) {
+  const s = { ...loadWidgetState(), ...patch }
+  try { fs.writeFileSync(widgetPosFile(), JSON.stringify(s)) } catch { /* best effort */ }
+}
+
+// The whole state the widget renders, derived from the agent — not from anything the user can set.
+function widgetState() {
+  let s = 'working'
+  if (idle) s = 'idle'
+  if (locked) s = 'break'
+  if (!status.ok) s = 'offline'
+  const aiBusy = claude.isWorking()
+  const subs = {
+    working: aiBusy ? 'Claude Code active · tracked' : 'You’re being tracked',
+    idle: 'No activity · timer paused',
+    break: 'Screen locked',
+    offline: 'Saving locally · will sync when online',
+  }
+  return {
+    status: s,
+    seconds: Math.round((todayData?.workMinutes || 0) * 60),
+    sub: subs[s],
+    mode: loadWidgetState().mode || 'dot',
+    signedIn: !!sync.loadDevice(),
+  }
+}
+function pushWidget() { if (widgetWin && !widgetWin.isDestroyed()) widgetWin.webContents.send('widget', widgetState()) }
+
+function createWidget() {
+  if (widgetWin && !widgetWin.isDestroyed()) return
+  if (!sync.loadDevice()) return // nothing to show until this PC is signed in
+  const area = screen.getPrimaryDisplay().workArea
+  const saved = loadWidgetState()
+  // Initial size close to the remembered mode, so the first content-driven resize barely moves it.
+  const SIZE = { dot: [66, 66], pill: [200, 68], exp: [262, 214] }
+  const [W, H] = SIZE[saved.mode] || SIZE.dot
+  const x = Number.isFinite(saved.x) ? saved.x : area.x + area.width - W - 16
+  const y = Number.isFinite(saved.y) ? saved.y : area.y + 90
+  widgetWin = new BrowserWindow({
+    width: W, height: H, x, y, frame: false, transparent: true, hasShadow: false, resizable: false,
+    movable: false, minimizable: false, maximizable: false, skipTaskbar: true, alwaysOnTop: true,
+    focusable: true, show: false, title: 'Time Tracker',
+    icon: path.join(__dirname, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
+  })
+  widgetWin.setAlwaysOnTop(true, 'floating')
+  widgetWin.setVisibleOnAllWorkspaces(true)
+  widgetWin.loadFile('widget.html')
+  widgetWin.once('ready-to-show', () => widgetWin.showInactive())
+  widgetWin.on('closed', () => { widgetWin = null })
+}
+
+// Keep the widget's right edge and top fixed while it grows/shrinks with the chosen mode, and clamp on-screen.
+function anchorWidget(w, h) {
+  if (!widgetWin || widgetWin.isDestroyed()) return
+  const b = widgetWin.getBounds()
+  const area = screen.getDisplayMatching(b).workArea
+  const right = b.x + b.width
+  let x = right - w, y = b.y
+  x = Math.max(area.x, Math.min(x, area.x + area.width - w))
+  y = Math.max(area.y, Math.min(y, area.y + area.height - h))
+  widgetWin.setBounds({ x, y, width: w, height: h })
+}
+
 // Uninstall: one 'agent_uninstall' event, sent at once if the server answers within a few seconds.
 // If it can't be sent, it stays in the outbox on disk and goes out if the agent is ever installed again.
 async function reportUninstall() {
@@ -358,6 +431,7 @@ app.whenReady().then(() => {
     try {
       await sync.pair(String(email || ''), String(password || ''))
       sendNow()
+      createWidget() // this PC is now signed in: show the floating widget
       return { ok: true, state: publicState() }
     } catch (e) {
       return { ok: false, error: e.status ? e.message : 'Cannot reach the server. Check the internet connection.' }
@@ -395,7 +469,7 @@ app.whenReady().then(() => {
       idle = false
       record('idle_end', { by: 'claude' })
     }
-    if (aiBusy !== claudeShown) { claudeShown = aiBusy; send('claude', aiBusy) }
+    if (aiBusy !== claudeShown) { claudeShown = aiBusy; send('claude', aiBusy); pushWidget() }
   }, IDLE_CHECK_MS)
 
   // "I'm still running": the server uses the last heartbeat as the logout time if no clean event arrives.
@@ -412,7 +486,29 @@ app.whenReady().then(() => {
   initAutoUpdate() // installed builds only: check GitHub Releases for a newer version
   // Check-in / check-out location (Wi-Fi name; exact place only if the location service is on).
   locHooks = location.start({ enqueue: e => { sync.enqueue(e) }, ask: askLocation, dataDir: app.getPath('userData') })
-  ipcMain.handle('open-tracker', () => openWindow()) // "Open tracker" on the greeting
+  ipcMain.handle('open-tracker', () => openWindow()) // "Open tracker" on the greeting / widget
+
+  // Floating widget: initial state, live drag of the OS window, content-driven sizing, remembered mode.
+  ipcMain.handle('widget-init', () => widgetState())
+  ipcMain.on('widget-resize', (_e, { w, h } = {}) => { if (w > 0 && h > 0) anchorWidget(Math.round(w), Math.round(h)) })
+  ipcMain.on('widget-drag', (_e, { dx, dy } = {}) => {
+    if (!widgetWin || widgetWin.isDestroyed()) return
+    const b = widgetWin.getBounds()
+    const area = screen.getDisplayMatching(b).workArea
+    const x = Math.max(area.x, Math.min(b.x + (dx | 0), area.x + area.width - b.width))
+    const y = Math.max(area.y, Math.min(b.y + (dy | 0), area.y + area.height - b.height))
+    widgetWin.setBounds({ x, y, width: b.width, height: b.height })
+  })
+  ipcMain.on('widget-drag-end', () => {
+    if (!widgetWin || widgetWin.isDestroyed()) return
+    const b = widgetWin.getBounds()
+    const area = screen.getDisplayMatching(b).workArea
+    const toLeft = b.x + b.width / 2 < area.x + area.width / 2
+    const x = toLeft ? area.x + 16 : area.x + area.width - b.width - 16
+    widgetWin.setBounds({ x, y: b.y, width: b.width, height: b.height })
+    saveWidgetState({ x, y: b.y })
+  })
+  ipcMain.on('widget-mode', (_e, mode) => { if (['dot', 'pill', 'exp'].includes(mode)) saveWidgetState({ mode }) })
   ipcMain.handle('location-answer', (_e, allow) => {
     location.answer(allow)
     if (allow) shell.openExternal(location.settingsUrl())
@@ -424,6 +520,7 @@ app.whenReady().then(() => {
   markAlive()
   showQuestion()    // questions left open before a restart come back
   setTimeout(() => greet('start'), 3000) // check-in greeting on start
+  createWidget() // the always-on-top floating pill (only once this PC is signed in)
   // Show the window when someone opened the app themselves, or when this computer still needs signing in.
   if (!HIDDEN || !sync.loadDevice()) openWindow()
 })

@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Time Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@200;300;400&display=swap" rel="stylesheet">
+<style>
+:root{--elev:#181220;--line:rgba(185,143,215,.18);--t1:#f5f0fa;--t2:#b8afc7;--t3:#8f869e;--c:#34D399;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:transparent;overflow:hidden}
+body{color:var(--t1);font:400 13px/1.4 Inter,system-ui,sans-serif;padding:14px;display:flex;justify-content:flex-end;align-items:flex-start}
+/* widget */
+.w{z-index:20;user-select:none;touch-action:none;transition:opacity .3s,filter .3s}
+.shell{position:relative;background:linear-gradient(180deg,rgba(26,18,40,.92),rgba(10,8,16,.94));backdrop-filter:blur(16px);border:1px solid var(--line);border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.55),0 0 0 1px rgba(0,0,0,.4),0 0 24px -4px color-mix(in srgb,var(--c) 40%,transparent);cursor:grab;display:flex;align-items:center;gap:9px;padding:6px 14px 6px 8px;height:40px;transition:border-radius .25s,height .25s,box-shadow .3s}
+.shell:active{cursor:grabbing}
+.mark{width:26px;height:26px;border-radius:50%;background:var(--elev);display:grid;place-items:center;position:relative;flex:none}
+.mark::after{content:"";position:absolute;right:-1px;bottom:-1px;width:9px;height:9px;border-radius:50%;background:var(--c);border:2px solid #120a1a;animation:br 2.5s ease-out infinite}
+@keyframes br{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c) 60%,transparent)}70%,100%{box-shadow:0 0 0 8px transparent}}
+.paused .mark::after,.offline .mark::after,.idle .mark::after,.break .mark::after{animation:none}
+.t{font:300 14px 'JetBrains Mono';font-variant-numeric:tabular-nums;letter-spacing:-.01em;min-width:62px}
+.lbl{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--c);display:none}
+.more{display:none}
+/* modes */
+.dot .t,.dot .lbl{display:none}.dot .shell{padding:6px;gap:0}
+.exp .shell{border-radius:18px;height:auto;flex-direction:column;align-items:stretch;gap:10px;padding:12px 14px 12px;width:230px;cursor:grab}
+.exp .head{display:flex;align-items:center;gap:9px}
+.exp .lbl{display:block}.exp .more{display:block}
+.exp .t{font-size:30px;font-weight:200;min-width:0}
+.more .sub{color:var(--t2);font-size:11px;margin-bottom:10px}
+.btns{display:flex;gap:6px}
+.btns button{all:unset;flex:1;text-align:center;padding:7px 0;border-radius:9px;border:1px solid var(--line);font-size:11px;cursor:pointer;color:var(--t1);transition:.15s}
+.btns button:hover{background:var(--elev)}
+.btns .p{background:linear-gradient(100deg,#68428c,#8c5fb1);border-color:transparent}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+  <div class="w dot" id="w" style="--c:#34D399">
+    <div class="shell" id="shell">
+      <div class="head" style="display:contents">
+        <div class="mark"><svg width="15" height="14" viewBox="0 0 40 36"><defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#8c5fb1"/><stop offset="1" stop-color="#d1ade9"/></linearGradient></defs><path d="M1 2h14l5 30zM13 2h14l-7 30zM25 2h14L20 32z" fill="url(#g)"/></svg></div>
+        <span class="t" id="t">00:00:00</span>
+        <span class="lbl" id="lbl">Working</span>
+      </div>
+      <div class="more"><div class="sub" id="sub">You&rsquo;re being tracked</div>
+        <div class="btns"><button class="p" id="open">Open tracker</button><button id="min">Minimize</button></div></div>
+    </div>
+  </div>
+
+<script>
+const $=id=>document.getElementById(id),w=$('w');
+const S={
+  working:{c:'#34D399',l:'Working'},
+  idle:{c:'#FBBF24',l:'Idle'},
+  break:{c:'#64748B',l:'On a break'},
+  offline:{c:'#FB7185',l:'Offline'},
+};
+let st='working',mode='dot',secs=0,base=0,baseAt=Date.now();
+const fmt=s=>[s/3600|0,(s/60|0)%60,s%60].map(n=>String(n).padStart(2,'0')).join(':');
+
+function liveSecs(){
+  // Tick forward only while actively working; otherwise hold the last server figure.
+  return st==='working' ? base + Math.floor((Date.now()-baseAt)/1000) : base;
+}
+function paint(){
+  const o=S[st]||S.working;
+  w.style.setProperty('--c',o.c);
+  $('lbl').textContent=o.l;
+  w.className='w '+mode+' '+st;
+  $('shell').style.width=mode==='exp'?'230px':'';
+  $('t').textContent=fmt(liveSecs());
+  reportSize();
+}
+function reportSize(){
+  // Let the main process size the OS window to the content (+glow margin).
+  requestAnimationFrame(()=>{
+    const r=$('w').getBoundingClientRect();
+    window.agent.widgetResize(Math.ceil(r.width)+28,Math.ceil(r.height)+28);
+  });
+}
+
+// ---- incoming state from the agent ----
+function apply(s){
+  if(!s)return;
+  if(s.status)st=s.status;
+  if(s.mode&&['dot','pill','exp'].includes(s.mode))mode=s.mode;
+  if(typeof s.seconds==='number'){base=s.seconds;baseAt=Date.now();}
+  if(s.sub!==undefined)$('sub').textContent=s.sub;
+  paint();
+}
+window.agent.onWidget(apply);
+window.agent.widgetInit().then(apply);
+
+// one-second repaint of the clock
+setInterval(()=>{ $('t').textContent=fmt(liveSecs()); },1000);
+
+// ---- buttons ----
+$('open').onclick=e=>{e.stopPropagation();window.agent.openTracker();};
+$('min').onclick=e=>{e.stopPropagation();setMode('dot');};
+function setMode(m){mode=m;window.agent.widgetMode(m);paint();}
+
+// ---- drag the real window + click-to-cycle ----
+let drag=null,moved=false;
+$('shell').addEventListener('pointerdown',e=>{
+  if(e.target.closest('button'))return;
+  drag={x:e.screenX,y:e.screenY};moved=false;
+  $('shell').setPointerCapture(e.pointerId);
+});
+$('shell').addEventListener('pointermove',e=>{
+  if(!drag)return;
+  const dx=e.screenX-drag.x,dy=e.screenY-drag.y;
+  if(Math.abs(e.screenX-drag.x)+Math.abs(e.screenY-drag.y)>3)moved=true;
+  if(dx||dy){window.agent.widgetDrag(dx,dy);drag={x:e.screenX,y:e.screenY};}
+});
+$('shell').addEventListener('pointerup',e=>{
+  if(!drag)return;drag=null;
+  if(!moved){ setMode(mode==='dot'?'pill':mode==='pill'?'exp':'pill'); }
+  else window.agent.widgetDragEnd();
+});
+</script>
+</body>
+</html>

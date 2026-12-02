@@ -12,4 +12,11 @@ contextBridge.exposeInMainWorld('agent', {
   answer: (id, reason, note) => ipcRenderer.invoke('answer', { id, reason, note }),
   onAskRefresh: fn => ipcRenderer.on('ask-refresh', () => fn()),
   openTracker: () => ipcRenderer.invoke('open-tracker'),
+  // Floating widget
+  widgetInit: () => ipcRenderer.invoke('widget-init'),
+  onWidget: fn => ipcRenderer.on('widget', (_e, s) => fn(s)),
+  widgetDrag: (dx, dy) => ipcRenderer.send('widget-drag', { dx, dy }),
+  widgetDragEnd: () => ipcRenderer.send('widget-drag-end'),
+  widgetResize: (w, h) => ipcRenderer.send('widget-resize', { w, h }),
+  widgetMode: m => ipcRenderer.send('widget-mode', m),
 })
