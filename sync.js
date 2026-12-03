@@ -37,7 +37,12 @@ async function call(method, url, body, token) {
     signal: AbortSignal.timeout(15000),
   })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) { const e = new Error(data.error || `Server error ${res.status}`); e.status = res.status; throw e }
+  if (!res.ok) {
+    const e = new Error(data.error || `Server error ${res.status}`); e.status = res.status
+    if (token && res.status === 401) authFailed() // a token the server rejects → this computer was signed out
+    throw e
+  }
+  if (token) rejected = 0 // an authenticated call succeeded, so the token still works
   return data
 }
 
@@ -60,7 +65,12 @@ function enqueue(e) {
 }
 
 let sending = false
-let rejected = 0 // consecutive "not signed in" answers
+let rejected = 0 // consecutive "not signed in" (401) answers across ALL authenticated calls
+// A revoked or unknown token comes back as 401 on an authenticated call. A couple in a row — counted across
+// events, today and active-work together, so it is caught within a poll cycle, not only when events are sent —
+// means an admin signed this computer out; forget it so the window drops back to the PIN screen instead of
+// looking "offline". 401 is deterministic (a database problem is 503), so a small threshold is safe.
+function authFailed() { if (++rejected >= 2) { rejected = 0; forgetDevice(); return true } return false }
 // Sends waiting events in batches. Returns { ok, waiting, error, signedOut }.
 async function flush() {
   const device = loadDevice()
@@ -74,13 +84,11 @@ async function flush() {
       const done = new Set(r.accepted)
       outbox = outbox.filter(e => !done.has(e.id))
       saveOutbox()
-      rejected = 0
     }
     return { ok: true, waiting: 0 }
   } catch (e) {
-    // Forget the sign-in only when the server clearly rejects this key (3 times in a row),
-    // never because of a passing server or network problem.
-    if (e.status === 401 && ++rejected >= 3) { rejected = 0; forgetDevice(); return { ok: false, waiting: outbox.length, signedOut: true, error: e.message } }
+    // call() already counts 401s and forgets the device once they add up; if it did, we are signed out.
+    if (e.status === 401 && !loadDevice()) return { ok: false, waiting: outbox.length, signedOut: true, error: e.message }
     return { ok: false, waiting: outbox.length, error: e.status ? e.message : 'Cannot reach the server. Events are kept and sent later.' }
   } finally { sending = false }
 }

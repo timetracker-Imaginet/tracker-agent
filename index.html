@@ -42,6 +42,7 @@ svg.i{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 .pin.bad input{border-color:var(--off);animation:sh .35s}.pin.bad input:focus{box-shadow:0 0 0 4px color-mix(in srgb,var(--off) 22%,transparent)}
 @keyframes sh{20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}
 .err{min-height:18px;margin-top:10px;font-size:12px;color:var(--off)}
+.err.notice{min-height:0;color:var(--f);background:color-mix(in srgb,var(--idle) 12%,transparent);border:1px solid color-mix(in srgb,var(--idle) 34%,transparent);border-radius:10px;padding:10px 13px;max-width:290px;line-height:1.45;text-align:center}
 .show{all:unset;cursor:pointer;margin-top:2px;font-size:12px;color:var(--f2);display:inline-flex;gap:6px;align-items:center}.show:hover{color:var(--f)}
 .btn{all:unset;box-sizing:border-box;width:100%;text-align:center;padding:13px;border-radius:12px;background:var(--g);color:#fff;font-weight:500;cursor:pointer;margin-top:22px;box-shadow:0 6px 18px color-mix(in srgb,var(--v) 35%,transparent);transition:.18s}
 .btn:hover{transform:translateY(-1px)}.btn[aria-busy="true"]{opacity:.5;pointer-events:none}
@@ -223,16 +224,29 @@ let signing = false
 async function doPair() {
   const pin = pinVal()
   if (pin.length < 4 || signing) return
-  signing = true; $('go').setAttribute('aria-busy', 'true'); $('go').textContent = 'Signing in…'; $('err').textContent = ''
+  signing = true; $('go').setAttribute('aria-busy', 'true'); $('go').textContent = 'Signing in…'; $('err').textContent = ''; $('err').className = 'err'
   const r = await bridge.pair(pin)
   signing = false; $('go').removeAttribute('aria-busy'); $('go').textContent = 'Sign in'
-  if (!r.ok) { badPin(r.error); return }
+  if (!r.ok) {
+    // 403 = the PIN is right but this computer is not for them (reserved / not tracked): a calm notice,
+    // not a wrong-PIN shake. Anything else (401 wrong PIN, server unreachable): the usual error.
+    if (r.status === 403) notice(r.error); else badPin(r.error)
+    return
+  }
   ins.forEach(i => (i.value = ''))
   show(r.state)
 }
 function badPin(msg) {
+  $('err').className = 'err'
   $('pin').classList.remove('bad'); void $('pin').offsetWidth; $('pin').classList.add('bad')
   $('err').textContent = msg || 'That PIN is not right.'
+  ins.forEach(i => (i.value = '')); ins[0].focus()
+}
+// A "not for you here" message: steady, informational, no red shake.
+function notice(msg) {
+  $('pin').classList.remove('bad')
+  $('err').className = 'err notice'
+  $('err').textContent = msg || 'You cannot sign in on this computer.'
   ins.forEach(i => (i.value = '')); ins[0].focus()
 }
 $('go').onclick = doPair

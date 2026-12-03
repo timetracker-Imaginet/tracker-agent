@@ -5,6 +5,7 @@ const { app, BrowserWindow, Tray, Menu, nativeImage, powerMonitor, ipcMain, shel
 const crypto = require('crypto')
 const fs = require('fs')
 const path = require('path')
+const WebSocket = require('ws')
 
 // One fixed data folder (sign-in, waiting events, log) for the test build and the installed app alike.
 app.setPath('userData', path.join(app.getPath('appData'), 'time-tracker-agent'))
@@ -148,6 +149,7 @@ async function refreshToday() {
   if (Date.now() - todayAt < 15 * 1000) return // at most every 15 s
   todayAt = Date.now()
   const t = await sync.today()
+  reflectSignedOut()
   if (t) { todayData = t; send('today', t); pushWidget() }
 }
 
@@ -362,10 +364,46 @@ function closeWidget() { if (widgetWin && !widgetWin.isDestroyed()) widgetWin.de
 // Test build only: forget this PC's sign-in so the PIN screen can be tried again.
 function signOut() {
   sync.forgetDevice()
+  closeLive()
   closeWidget()
   closeGate()
   openWindow()
   send('status', publicState()) // the window drops back to the sign-in (PIN) view
+}
+
+// An admin signed this computer out: a 401 on any authenticated call makes sync forget the token (see
+// sync.authFailed). Catch that from the window's polls — not only when events are sent — so the window
+// drops to the PIN screen promptly instead of sitting on stale numbers or looking merely "offline".
+let wasSignedIn = !!sync.loadDevice()
+function reflectSignedOut() {
+  if (sync.loadDevice()) { wasSignedIn = true; return }
+  if (!wasSignedIn) return // already on the PIN screen
+  wasSignedIn = false
+  closeLive()
+  closeWidget(); closeGate(); openWindow(); send('status', publicState())
+}
+
+// ---- live sign-out push (WebSocket) ----
+// A socket to the server, authenticated with this PC's device token. When an admin logs the computer out,
+// the server pushes { type: 'signed_out' } and we sign out at once — no waiting for the next poll. The poll /
+// 401 handling stays the fallback, so a blocked or dropped socket only means we fall back to ~15–30s.
+let liveWs = null, liveTimer = null
+function closeLive() { clearTimeout(liveTimer); liveTimer = null; if (liveWs) { try { liveWs.removeAllListeners(); liveWs.close() } catch { /* ignore */ } liveWs = null } }
+function scheduleLive(ms = 5000) { clearTimeout(liveTimer); liveTimer = setTimeout(() => { if (sync.loadDevice()) connectLive() }, ms) }
+function connectLive() {
+  const device = sync.loadDevice()
+  if (!device) return closeLive()
+  closeLive()
+  const url = sync.API.replace(/^http/i, 'ws') + '/api/agent/ws'
+  let ws
+  try { ws = new WebSocket(url, { headers: { Authorization: `Bearer ${device.token}` } }) } catch { return scheduleLive(15000) }
+  liveWs = ws
+  ws.on('message', raw => {
+    let m; try { m = JSON.parse(raw.toString()) } catch { return }
+    if (m.type === 'signed_out') { sync.forgetDevice(); reflectSignedOut() } // admin logged this computer out
+  })
+  ws.on('close', () => { if (liveWs === ws) { liveWs = null; if (sync.loadDevice()) scheduleLive() } }) // reconnect while still signed in
+  ws.on('error', () => { try { ws.close() } catch { /* ignore */ } })
 }
 
 // ---- "Start your project" gate ----
@@ -402,6 +440,7 @@ function closeGate() { if (gateWin && !gateWin.isDestroyed()) { gateWin.allowClo
 async function refreshActiveWork() {
   if (!sync.loadDevice()) { aw = null; return }
   aw = await sync.activeWork() // null when unreachable → fail open (no gate)
+  reflectSignedOut()
   pushWidget()
   evaluateGate()
   checkProjectNudge()
@@ -551,12 +590,16 @@ app.whenReady().then(() => {
   ipcMain.handle('pair', async (_e, { pin }) => {
     try {
       await sync.pair(String(pin || ''))
+      wasSignedIn = true
       sendNow()
       createWidget() // this PC is now signed in: show the floating widget
       refreshActiveWork()
+      connectLive() // open the live sign-out socket for this new sign-in
       return { ok: true, state: publicState() }
     } catch (e) {
-      return { ok: false, error: e.status ? e.message : 'Cannot reach the server. Check the internet connection.' }
+      // 403 = the server allows the PIN but not here (reserved for someone else / role not tracked / not in the
+      // Employee Master): a calm notice, not a "wrong PIN". 401 = wrong PIN. Pass the status so the screen can tell them apart.
+      return { ok: false, status: e.status || 0, error: e.status ? e.message : 'Cannot reach the server. Check the internet connection.' }
     }
   })
 
@@ -610,6 +653,7 @@ app.whenReady().then(() => {
   setInterval(refreshActiveWork, ACTIVE_WORK_MS)
 
   record('agent_start', HIDDEN ? { startedBy: 'system' } : undefined)
+  if (sync.loadDevice()) connectLive() // open the live sign-out socket when this PC is already signed in
   checkInstall()
   initAutoUpdate() // installed builds only: check GitHub Releases for a newer version
   // Check-in / check-out location (Wi-Fi name; exact place only if the location service is on).

@@ -15,7 +15,8 @@
   "license": "UNLICENSED",
   "type": "commonjs",
   "dependencies": {
-    "electron-updater": "^6.3.9"
+    "electron-updater": "^6.3.9",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "electron": "^45.5.0",
@@ -24,12 +25,37 @@
   "build": {
     "appId": "com.imaginetventures.timetracker",
     "productName": "Time Tracker",
-    "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["main.js", "sync.js", "claude.js", "watch.js", "usage.js", "location.js", "locask.html", "greet.html", "preload.js", "index.html", "ask.html", "agent-config.json", "assets/**"],
-    "publish": [
-      { "provider": "github", "owner": "hema2611", "repo": "time-tracker-releases", "releaseType": "release" }
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "sync.js",
+      "claude.js",
+      "watch.js",
+      "usage.js",
+      "location.js",
+      "locask.html",
+      "greet.html",
+      "preload.js",
+      "index.html",
+      "ask.html",
+      "agent-config.json",
+      "assets/**"
     ],
-    "win": { "target": "nsis", "icon": "assets/icon.ico" },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "hema2611",
+        "repo": "time-tracker-releases",
+        "releaseType": "release"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.ico"
+    },
     "nsis": {
       "oneClick": true,
       "perMachine": false,
@@ -40,6 +66,10 @@
       "include": "build/installer.nsh",
       "artifactName": "Time-Tracker-Setup-${version}.${ext}"
     },
-    "mac": { "target": "dmg", "icon": "assets/icon.png", "category": "public.app-category.productivity" }
+    "mac": {
+      "target": "dmg",
+      "icon": "assets/icon.png",
+      "category": "public.app-category.productivity"
+    }
   }
 }
