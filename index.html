@@ -70,6 +70,13 @@ svg.i{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 .tl i{position:absolute;top:0;bottom:0;background:var(--c)}
 .now{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--f);z-index:2}
 .ax{position:relative;height:14px;margin-top:6px}.ax span{position:absolute;transform:translateX(-50%);font-size:10px;color:var(--f3)}
+.psplit:empty{display:none}
+.pbar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--s2)}.pbar i{height:100%}
+.prows{margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.prow{display:flex;align-items:center;gap:8px;font-size:12px}
+.prow s{width:9px;height:9px;border-radius:2px;flex:none}
+.prow .pn{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--f)}.prow .pn.mut{color:var(--f3)}
+.prow b{font:300 12px var(--mono);color:var(--f)}
 .rec{margin-top:14px;background:var(--s);border:1px solid var(--ln);border-radius:14px;padding:2px 14px;overflow:auto;min-height:0;flex:1}
 .rec .r{display:flex;justify-content:space-between;gap:10px;padding:9px 0;font-size:12px;color:var(--f2)}.rec .r+.r{border-top:1px solid var(--ln)}
 .rec .r .mono{color:var(--f3);font-size:11px}.rec .aw{color:var(--idle)}.rec .bk{color:var(--v)}
@@ -138,6 +145,8 @@ svg.i{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stro
   </div>
 
   <div class="tl" id="tl"></div><div class="ax" id="ax"></div>
+
+  <div class="psplit" id="psplit"></div>
 
   <div class="rec" id="rec"></div>
 
@@ -256,22 +265,42 @@ function today(t) {
   setState(t.status)
   drawTimeline(t.pieces || [])
   tick()
+  renderProjects()
 }
 
-const DAY_SECS = 9 * 3600 // office working day: 9 hours
 const RING = 546.6        // 2πr, r = 87
 function tick() {
   if (!base) return
   const live = base.status === 'working' ? (Date.now() - base.readAt) / 1000 : 0
   const secs = Math.max(0, base.workMinutes * 60 + live)
+  const daySecs = (base.officeDayMinutes || 480) * 60 // same office day as attendance (server-provided)
   $('time').textContent = hms(secs)
-  $('ring').style.strokeDashoffset = RING * (1 - Math.min(secs / DAY_SECS, 1))
-  const leftSecs = Math.max(0, DAY_SECS - secs)
+  $('ring').style.strokeDashoffset = RING * (1 - Math.min(secs / daySecs, 1))
+  const leftSecs = Math.max(0, daySecs - secs)
   if (leftSecs <= 0) $('left').innerHTML = '<b>Day complete.</b> Nice work.'
   else {
     const finish = new Date(Date.now() + leftSecs * 1000)
     $('left').innerHTML = `<b>${hm(Math.round(leftSecs / 60))}</b> left${base.status === 'working' ? ` · finish by about <b>${clock(finish)}</b>` : ''}`
   }
+}
+
+// Time by project — the same split as the attendance page, from the project/ticket timers; the remainder of
+// the working hours shows as "Not linked to a project".
+const PROJ_COLORS = ['#8C5FB1', '#60A5FA', '#34D399', '#FBBF24', '#F472B6', '#22D3EE', '#FB923C']
+const esc = s => String(s).replace(/[<>&]/g, '')
+function renderProjects() {
+  if (!base) return
+  const projects = (base.projects || []).filter(p => p.minutes > 0)
+  const secs = Math.max(0, base.workMinutes * 60 + (base.status === 'working' ? (Date.now() - base.readAt) / 1000 : 0))
+  const tagged = projects.reduce((s, p) => s + p.minutes, 0)
+  const untagged = Math.max(0, Math.round(secs / 60) - tagged)
+  const rows = [...projects.map((p, i) => ({ ...p, color: PROJ_COLORS[i % PROJ_COLORS.length] })),
+    ...(untagged > 0 ? [{ name: 'Not linked to a project', minutes: untagged, color: '#64748B', mut: true }] : [])]
+  if (!rows.length) { $('psplit').innerHTML = ''; return }
+  const total = rows.reduce((s, r) => s + r.minutes, 0) || 1
+  $('psplit').innerHTML = `<div class="micro" style="margin:16px 0 7px">Time by project</div>`
+    + `<div class="pbar">${rows.map(r => `<i style="width:${r.minutes / total * 100}%;background:${r.color}"></i>`).join('')}</div>`
+    + `<div class="prows">${rows.map(r => `<div class="prow"><s style="background:${r.color}"></s><span class="pn${r.mut ? ' mut' : ''}">${esc(r.name)}</span><b>${hm(r.minutes)}</b></div>`).join('')}</div>`
 }
 setInterval(tick, 1000)
 

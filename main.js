@@ -90,6 +90,9 @@ const REASONS = ['lunch', 'tea', 'personal', 'meeting', 'client_call', 'training
 const ACTIVE_WORK_MS = Number(TEST.activeWorkSeconds) * 1000 || 20 * 1000
 const GATE_GRACE_MS = Number(process.env.GATE_GRACE_SECONDS) * 1000 || Number(TEST.gateGraceSeconds) * 1000 || 5 * 60 * 1000
 const OFFICE_START = 9, OFFICE_END = 19 // 9:00–19:00; TEST.gateAlways ignores the clock
+// Every this many seconds on the SAME project/ticket, a small toast asks if they're still on it (in case they
+// forgot to switch). 1 hour for real use; TEST.projectNudgeSeconds shortens it.
+const PROJECT_NUDGE_SECS = Number(TEST.projectNudgeSeconds) || 3600
 
 // Only one agent per computer. The restart task starts a copy every 5 minutes "just in case": that copy must
 // stop IMMEDIATELY. app.quit() is not enough (it still runs the start-up code below and writes to the same files),
@@ -100,6 +103,7 @@ let tray, win, logFile, idle = false
 let awaySince = null, locked = false // break-question state; open questions live in pending-asks.json
 let aw = null // latest active-work { working, kind, name }; null = unknown (server unreachable → fail open)
 let gateWin = null, noProjectSince = null
+let toastWin = null, projNudge = { name: null, nudged: 0 }
 let askWins = []
 let status = { ok: true, waiting: 0, error: '', lastSent: null }
 const events = [] // shown in the window (heartbeats are not shown)
@@ -400,6 +404,33 @@ async function refreshActiveWork() {
   aw = await sync.activeWork() // null when unreachable → fail open (no gate)
   pushWidget()
   evaluateGate()
+  checkProjectNudge()
+}
+
+// "Still on this project?" — once per PROJECT_NUDGE_SECS of time on the same project/ticket today.
+function checkProjectNudge() {
+  if (!aw || !aw.working || !aw.name) return // only while actually on a project/ticket
+  const n = Math.floor((aw.projectSeconds || 0) / PROJECT_NUDGE_SECS)
+  if (aw.name !== projNudge.name) { projNudge = { name: aw.name, nudged: n }; return } // switched: set a baseline, don't nudge now
+  if (n > projNudge.nudged) { projNudge.nudged = n; showProjectToast(aw.name, aw.projectSeconds || 0) }
+}
+
+function showProjectToast(name, secs) {
+  if (toastWin && !toastWin.isDestroyed()) toastWin.destroy()
+  const W = 320, H = 196, area = screen.getPrimaryDisplay().workArea
+  toastWin = new BrowserWindow({
+    width: W, height: H, x: area.x + area.width - W - 20, y: area.y + area.height - H - 20,
+    frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false,
+    skipTaskbar: true, alwaysOnTop: true, focusable: true, show: false, title: 'Still on this project?',
+    icon: path.join(__dirname, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
+  })
+  toastWin.setAlwaysOnTop(true, 'floating')
+  toastWin.loadFile('toast.html', { query: { name: String(name), secs: String(secs) } })
+  toastWin.once('ready-to-show', () => toastWin.showInactive()) // don't steal focus from their work
+  toastWin.on('closed', () => { toastWin = null })
+  clearTimeout(showProjectToast.t)
+  showProjectToast.t = setTimeout(() => { if (toastWin && !toastWin.isDestroyed()) toastWin.destroy() }, 30 * 1000) // auto-dismiss
 }
 
 function evaluateGate() {
@@ -584,8 +615,10 @@ app.whenReady().then(() => {
   // Check-in / check-out location (Wi-Fi name; exact place only if the location service is on).
   locHooks = location.start({ enqueue: e => { sync.enqueue(e) }, ask: askLocation, dataDir: app.getPath('userData'), officeWifi: () => sync.officeWifi() })
   ipcMain.handle('open-tracker', () => openWindow()) // "Open tracker" on the greeting / widget
-  // "Start a project" (widget) and "Open the tracker portal" (gate) open the portal's work-allotment page.
-  ipcMain.handle('open-portal', () => shell.openExternal(sync.PORTAL + '/work-allotment'))
+  // Open the staff web portal. Default to the work-allotment page (gate / "start a project"); the widget's
+  // "Open tracker" opens the person's attendance page instead.
+  ipcMain.handle('open-portal', (_e, path) => shell.openExternal(sync.PORTAL + (typeof path === 'string' && path ? path : '/work-allotment')))
+  ipcMain.handle('close-toast', () => { if (toastWin && !toastWin.isDestroyed()) toastWin.destroy() })
   // Gate one-tap start: list today's allotted projects, and start one without leaving the agent.
   ipcMain.handle('gate-projects', () => sync.myProjects())
   ipcMain.handle('gate-start', async (_e, { aid, pid } = {}) => {

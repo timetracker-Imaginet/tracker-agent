@@ -8,6 +8,7 @@
     "activeWorkSeconds": 5,
     "gateGraceSeconds": 10,
     "gateAlways": true,
-    "greetEveryTime": true
+    "greetEveryTime": true,
+    "projectNudgeSeconds": 20
   }
 }

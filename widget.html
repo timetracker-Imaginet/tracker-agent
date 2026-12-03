@@ -149,7 +149,7 @@ setInterval(()=>{
 },1000);
 
 // ---- buttons ----
-$('open').onclick=e=>{e.stopPropagation();window.agent.openTracker();};
+$('open').onclick=e=>{e.stopPropagation();window.agent.openPortal('/attendance');};
 $('cta').onclick=e=>{e.stopPropagation();window.agent.openPortal&&window.agent.openPortal();};
 $('min').onclick=e=>{e.stopPropagation();setMode('dot');};
 $('bktoggle').onclick=e=>{e.stopPropagation();bkOpen=!bkOpen;renderBreakdown();reportSize();};

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<link rel="stylesheet" href="assets/fonts.css">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Still on this project?</title>
+<style>
+:root{--bg:#000;--s:#0D0A12;--s2:#181220;--ln:rgb(185 143 215 / .16);--f:#F5F0FA;--f2:#B8AFC7;--f3:#8F869E;--v:#A077C6;--vs:#D1ADE9;--ok:#34D399;--g:linear-gradient(100deg,#68428C,#8C5FB1);--display:'Outfit',system-ui,sans-serif;--mono:'JetBrains Mono',monospace;color-scheme:dark}
+:root[data-theme="light"]{--bg:#fff;--s:#fff;--s2:#F3EEFA;--ln:rgb(68 34 104 / .14);--f:#1A0833;--f2:#55486B;--f3:#7A6E8F;--v:#7B519D;--vs:#442268;--ok:#059669;--g:linear-gradient(100deg,#58317E,#8C5FB1);color-scheme:light}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:transparent;color:var(--f);font:400 13px/1.4 Inter,system-ui,sans-serif;display:grid;place-items:end center;padding:10px;overflow:hidden}
+.card{width:100%;background:var(--s);border:1px solid var(--ln);border-radius:15px;padding:15px 16px 13px;box-shadow:0 18px 50px rgba(0,0,0,.5),0 0 34px -12px color-mix(in srgb,var(--v) 45%,transparent);animation:in .25s ease-out}
+@keyframes in{from{transform:translateY(10px);opacity:0}}
+.top{display:flex;align-items:center;gap:9px;margin-bottom:9px}
+.ic{width:26px;height:26px;border-radius:50%;background:var(--s2);display:grid;place-items:center;flex:none}.ic img{width:15px;height:15px}
+.h{font:400 13px var(--display);color:var(--f)}
+.on{display:flex;align-items:center;gap:7px;background:color-mix(in srgb,var(--v) 14%,var(--s2));border:1px solid var(--ln);border-radius:9px;padding:8px 10px;margin-bottom:6px}
+.on s{width:7px;height:7px;border-radius:50%;background:var(--ok);flex:none}
+.on b{flex:1;font-weight:500;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.on .d{font:300 12px var(--mono);color:var(--f2)}
+.sub{color:var(--f3);font-size:11px;margin-bottom:11px}
+.btns{display:flex;gap:7px}
+.btns button{all:unset;cursor:pointer;flex:1;text-align:center;padding:9px 0;border-radius:10px;border:1px solid var(--ln);font-size:12px;color:var(--f);transition:.15s}
+.btns button:hover{background:var(--s2)}
+.btns .p{background:var(--g);border-color:transparent;color:#fff}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="top"><div class="ic"><img src="assets/mark.png" alt=""></div><div class="h">Still working on this?</div></div>
+  <div class="on"><s></s><b id="name">Project</b><span class="d" id="dur"></span></div>
+  <div class="sub" id="sub">You've been on this for a while — switch if you've moved to something else.</div>
+  <div class="btns"><button class="p" id="keep">Yes, keep going</button><button id="switch">Switch project</button></div>
+</div>
+<script>
+  const $ = id => document.getElementById(id)
+  const q = new URLSearchParams(location.search)
+  $('name').textContent = q.get('name') || 'this project'
+  const secs = Math.max(0, +q.get('secs') || 0)
+  const h = Math.floor(secs / 3600), m = Math.round((secs % 3600) / 60)
+  const dur = h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`
+  $('dur').textContent = dur
+  $('sub').textContent = `You've spent ${dur} on this today — switch if you've moved to something else.`
+  $('keep').onclick = () => window.agent.closeToast()
+  $('switch').onclick = () => { window.agent.openPortal('/work-allotment'); window.agent.closeToast() }
+  const mq = matchMedia('(prefers-color-scheme: light)')
+  const theme = () => document.documentElement.dataset.theme = mq.matches ? 'light' : 'dark'
+  mq.addEventListener('change', theme); theme()
+</script>
+</body>
+</html>
