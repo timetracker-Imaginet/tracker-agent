@@ -9,6 +9,6 @@
     "gateGraceSeconds": 10,
     "gateAlways": true,
     "greetEveryTime": true,
-    "projectNudgeSeconds": 20
+    "projectNudgeSeconds": 120
   }
 }
