@@ -661,7 +661,14 @@ app.whenReady().then(() => {
   ipcMain.handle('open-tracker', () => openWindow()) // "Open tracker" on the greeting / widget
   // Open the staff web portal. Default to the work-allotment page (gate / "start a project"); the widget's
   // "Open tracker" opens the person's attendance page instead.
-  ipcMain.handle('open-portal', (_e, path) => shell.openExternal(sync.PORTAL + (typeof path === 'string' && path ? path : '/work-allotment')))
+  ipcMain.handle('open-portal', (_e, path) => {
+    // Go through /portal-entry with the signed-in agent user's id: if a different person is logged into the
+    // browser (e.g. this is a borrowed computer), the portal signs them out so the agent's user signs in instead.
+    const to = typeof path === 'string' && path ? path : '/work-allotment'
+    const uid = sync.loadDevice()?.user?.id
+    const url = `${sync.PORTAL}/portal-entry?to=${encodeURIComponent(to)}${uid ? `&u=${encodeURIComponent(uid)}` : ''}`
+    shell.openExternal(url)
+  })
   ipcMain.handle('close-toast', () => { if (toastWin && !toastWin.isDestroyed()) toastWin.destroy() })
   // Gate one-tap start: list today's allotted projects, and start one without leaving the agent.
   ipcMain.handle('gate-projects', () => sync.myProjects())
