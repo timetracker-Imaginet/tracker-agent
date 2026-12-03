@@ -84,6 +84,13 @@ const SEND_MS = 30 * 1000
 const BREAK_ASK_SECONDS = Number(process.env.BREAK_ASK_SECONDS) || Number(TEST.breakAskSeconds) || 15 * 60
 const REASONS = ['lunch', 'tea', 'personal', 'meeting', 'client_call', 'training', 'work_away', 'pc_issue', 'other']
 
+// "Start your project" enforcement: no one works without a project/ticket timer running.
+// Checked every ACTIVE_WORK_MS. The compulsory gate only appears after GATE_GRACE (a short grace, so moving
+// between tasks doesn't nag), and only during office hours. The widget warns immediately, without the grace.
+const ACTIVE_WORK_MS = Number(TEST.activeWorkSeconds) * 1000 || 20 * 1000
+const GATE_GRACE_MS = Number(process.env.GATE_GRACE_SECONDS) * 1000 || Number(TEST.gateGraceSeconds) * 1000 || 5 * 60 * 1000
+const OFFICE_START = 9, OFFICE_END = 19 // 9:00–19:00; TEST.gateAlways ignores the clock
+
 // Only one agent per computer. The restart task starts a copy every 5 minutes "just in case": that copy must
 // stop IMMEDIATELY. app.quit() is not enough (it still runs the start-up code below and writes to the same files),
 // so exit at once.
@@ -91,6 +98,8 @@ if (!app.requestSingleInstanceLock() && !UNINSTALLING) app.exit(0)
 
 let tray, win, logFile, idle = false
 let awaySince = null, locked = false // break-question state; open questions live in pending-asks.json
+let aw = null // latest active-work { working, kind, name }; null = unknown (server unreachable → fail open)
+let gateWin = null, noProjectSince = null
 let askWins = []
 let status = { ok: true, waiting: 0, error: '', lastSent: null }
 const events = [] // shown in the window (heartbeats are not shown)
@@ -148,7 +157,8 @@ function trackBreak(type, e) {
   }
   // Claude started working again while the person is away: that is work, but nobody is back to ask.
   if (type === 'idle_end' && e.detail?.by === 'claude') { awaySince = null; return }
-  if ((type === 'unlock' || type === 'resume') && locHooks) locHooks.onResume() // back at work: note the place again
+  if ((type === 'unlock' || type === 'resume') && locHooks) locHooks.onResume() // check-in: note the place again
+  if (['lock', 'suspend', 'shutdown'].includes(type) && locHooks) locHooks.onAway() // check-out: capture the place as they leave
   if (['unlock', 'resume', 'idle_end'].includes(type) && awaySince && !locked) {
     const from = awaySince, to = Date.parse(e.at)
     awaySince = null
@@ -261,7 +271,7 @@ function updateTray() {
 function openWindow() {
   if (win && !win.isDestroyed()) { win.show(); win.focus(); return }
   win = new BrowserWindow({
-    width: 400, height: 640, minWidth: 360, minHeight: 560, title: 'Time Tracker', autoHideMenuBar: true, backgroundColor: '#07060B',
+    width: 384, height: 648, minWidth: 360, minHeight: 560, title: 'Time Tracker', frame: false, autoHideMenuBar: true, backgroundColor: '#07060B',
     icon: path.join(__dirname, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
   })
@@ -284,15 +294,23 @@ function saveWidgetState(patch) {
   try { fs.writeFileSync(widgetPosFile(), JSON.stringify(s)) } catch { /* best effort */ }
 }
 
-// The whole state the widget renders, derived from the agent — not from anything the user can set.
+// At-the-desk status, derived from the agent (not from anything the user can set).
+function deskStatus() {
+  if (!status.ok) return 'offline'
+  if (locked) return 'break'
+  if (idle) return 'idle'
+  return 'working'
+}
+
+// The whole state the widget renders.
 function widgetState() {
-  let s = 'working'
-  if (idle) s = 'idle'
-  if (locked) s = 'break'
-  if (!status.ok) s = 'offline'
+  let s = deskStatus()
   const aiBusy = claude.isWorking()
+  // Working at the desk but no project/ticket timer running → a clear "no project" warning.
+  if (s === 'working' && aw && aw.working === false) s = 'noproject'
   const subs = {
     working: aiBusy ? 'Claude Code active · tracked' : 'You’re being tracked',
+    noproject: 'Not working on anything yet',
     idle: 'No activity · timer paused',
     break: 'Screen locked',
     offline: 'Saving locally · will sync when online',
@@ -301,6 +319,9 @@ function widgetState() {
     status: s,
     seconds: Math.round((todayData?.workMinutes || 0) * 60),
     sub: subs[s],
+    project: aw && aw.working ? aw.name : null,
+    projectSeconds: aw && aw.working ? (aw.projectSeconds || 0) : 0,
+    breakdown: (aw && aw.today) || [],
     mode: loadWidgetState().mode || 'dot',
     signedIn: !!sync.loadDevice(),
   }
@@ -333,6 +354,65 @@ function createWidget() {
 }
 // Role revoked or signed out: the widget is for tracked employees only, so take it away at once.
 function closeWidget() { if (widgetWin && !widgetWin.isDestroyed()) widgetWin.destroy() }
+
+// Test build only: forget this PC's sign-in so the PIN screen can be tried again.
+function signOut() {
+  sync.forgetDevice()
+  closeWidget()
+  closeGate()
+  openWindow()
+  send('status', publicState()) // the window drops back to the sign-in (PIN) view
+}
+
+// ---- "Start your project" gate ----
+const inOfficeHours = () => {
+  if (TEST.gateAlways) return true
+  const h = new Date().getHours() + new Date().getMinutes() / 60
+  return h >= OFFICE_START && h < OFFICE_END
+}
+
+// The compulsory, non-dismissible card. Not full-screen (kiosk) on purpose: the person must be able to use
+// the portal to pick a project. It stays on top and can't be closed until a timer is running.
+function showGate() {
+  if (gateWin && !gateWin.isDestroyed()) return
+  // Docked to the bottom-right corner, not centred: it must never cover the portal the person needs to use
+  // to start (or request) a project. Still always-on-top and non-dismissible until a timer is running.
+  const W = 380, H = 360, area = screen.getPrimaryDisplay().workArea
+  gateWin = new BrowserWindow({
+    width: W, height: H, x: area.x + area.width - W - 20, y: area.y + area.height - H - 20,
+    frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false,
+    closable: false, skipTaskbar: true, alwaysOnTop: true, focusable: true, show: false, title: 'Start your project',
+    icon: path.join(__dirname, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
+  })
+  gateWin.setAlwaysOnTop(true, 'floating')
+  gateWin.setVisibleOnAllWorkspaces(true)
+  gateWin.loadFile('gate.html', { query: { at: todayData?.firstIn || '' } })
+  gateWin.once('ready-to-show', () => gateWin.show())
+  gateWin.on('close', e => { if (!gateWin.allowClose) e.preventDefault() }) // can't be dismissed
+  gateWin.on('closed', () => { gateWin = null })
+}
+function closeGate() { if (gateWin && !gateWin.isDestroyed()) { gateWin.allowClose = true; gateWin.destroy() } }
+
+// Ask the server what the person is working on, update the widget, and show/hide the gate.
+async function refreshActiveWork() {
+  if (!sync.loadDevice()) { aw = null; return }
+  aw = await sync.activeWork() // null when unreachable → fail open (no gate)
+  pushWidget()
+  evaluateGate()
+}
+
+function evaluateGate() {
+  const working = deskStatus() === 'working'
+  const noProject = !!aw && aw.working === false // only when we positively know there's no timer
+  if (sync.loadDevice() && working && inOfficeHours() && noProject) {
+    if (!noProjectSince) noProjectSince = Date.now()
+    if (Date.now() - noProjectSince >= GATE_GRACE_MS) showGate()
+  } else {
+    noProjectSince = null
+    closeGate()
+  }
+}
 
 // Keep the widget's right edge and top fixed while it grows/shrinks with the chosen mode, and clamp on-screen.
 function anchorWidget(w, h) {
@@ -406,6 +486,9 @@ app.whenReady().then(() => {
     // Staff get no log file and no way to quit the installed agent; the test build keeps both for developing.
     ...(app.isPackaged ? [] : [
       { label: 'Open log file (test build only)', click: () => shell.showItemInFolder(logFile) },
+      // Forget this computer's sign-in so the PIN screen can be tested again. Dev build only;
+      // staff have no sign-out on purpose (sign in once per PC).
+      { label: 'Sign out (test build only)', click: signOut },
       { type: 'separator' },
       { label: 'Quit (test build only)', click: () => { app.isQuitting = true; app.quit() } },
     ]),
@@ -428,13 +511,18 @@ app.whenReady().then(() => {
   })
   ipcMain.handle('init', () => {
     refreshToday()
-    return { events, logFile: app.isPackaged ? '' : logFile, idleSeconds: IDLE_SECONDS, state: publicState(), claude: claude.isWorking(), today: todayData }
+    return { events, logFile: app.isPackaged ? '' : logFile, idleSeconds: IDLE_SECONDS, version: app.getVersion(), state: publicState(), claude: claude.isWorking(), today: todayData }
   })
+  // Frameless window chrome + test-build sign-out from the window's ⋯ menu.
+  ipcMain.handle('win-min', () => win && win.minimize())
+  ipcMain.handle('win-close', () => win && win.hide()) // closing only hides; the agent stays in the tray
+  ipcMain.handle('sign-out', () => { if (!app.isPackaged) signOut() }) // test build only
   ipcMain.handle('pair', async (_e, { pin }) => {
     try {
       await sync.pair(String(pin || ''))
       sendNow()
       createWidget() // this PC is now signed in: show the floating widget
+      refreshActiveWork()
       return { ok: true, state: publicState() }
     } catch (e) {
       return { ok: false, error: e.status ? e.message : 'Cannot reach the server. Check the internet connection.' }
@@ -449,7 +537,8 @@ app.whenReady().then(() => {
     if (now - (lastSeen[to] || 0) < 3000) return
     lastSeen[to] = now
     record(to)
-    if (to === 'resume' || to === 'unlock') setTimeout(() => greet(to), 1500) // first wake/unlock of the day
+    if (to === 'resume' || to === 'unlock') { setTimeout(() => greet(to), 1500); refreshActiveWork() } // first wake/unlock of the day
+    if (to === 'lock' || to === 'suspend') closeGate() // on a break: never nag
   })
 
   // Idle = no mouse or keyboard input AND Claude not working, for IDLE_SECONDS.
@@ -473,6 +562,7 @@ app.whenReady().then(() => {
       record('idle_end', { by: 'claude' })
     }
     if (aiBusy !== claudeShown) { claudeShown = aiBusy; send('claude', aiBusy); pushWidget() }
+    evaluateGate() // idle/lock/offline changes should hide the gate promptly; working again may bring it back
   }, IDLE_CHECK_MS)
 
   // "I'm still running": the server uses the last heartbeat as the logout time if no clean event arrives.
@@ -485,13 +575,23 @@ app.whenReady().then(() => {
   }, HEARTBEAT_MS)
   // Keep today's totals fresh for the window and the floating widget even on a steady day with no new events.
   setInterval(() => { if (sync.waiting()) sendNow(); else refreshToday() }, SEND_MS)
+  // Are they on a project/ticket? Drives the widget's "no project" warning and the compulsory gate.
+  setInterval(refreshActiveWork, ACTIVE_WORK_MS)
 
   record('agent_start', HIDDEN ? { startedBy: 'system' } : undefined)
   checkInstall()
   initAutoUpdate() // installed builds only: check GitHub Releases for a newer version
   // Check-in / check-out location (Wi-Fi name; exact place only if the location service is on).
-  locHooks = location.start({ enqueue: e => { sync.enqueue(e) }, ask: askLocation, dataDir: app.getPath('userData') })
+  locHooks = location.start({ enqueue: e => { sync.enqueue(e) }, ask: askLocation, dataDir: app.getPath('userData'), officeWifi: () => sync.officeWifi() })
   ipcMain.handle('open-tracker', () => openWindow()) // "Open tracker" on the greeting / widget
+  // "Start a project" (widget) and "Open the tracker portal" (gate) open the portal's work-allotment page.
+  ipcMain.handle('open-portal', () => shell.openExternal(sync.PORTAL + '/work-allotment'))
+  // Gate one-tap start: list today's allotted projects, and start one without leaving the agent.
+  ipcMain.handle('gate-projects', () => sync.myProjects())
+  ipcMain.handle('gate-start', async (_e, { aid, pid } = {}) => {
+    try { const state = await sync.startProject(aid, pid); await refreshActiveWork(); return { ok: true, state } }
+    catch (e) { return { ok: false, error: e.status ? e.message : 'Could not start the timer.' } }
+  })
 
   // Floating widget: initial state, live drag of the OS window, content-driven sizing, remembered mode.
   ipcMain.handle('widget-init', () => { refreshToday(); return widgetState() })
@@ -526,6 +626,7 @@ app.whenReady().then(() => {
   showQuestion()    // questions left open before a restart come back
   setTimeout(() => greet('start'), 3000) // check-in greeting on start
   createWidget() // the always-on-top floating pill (only once this PC is signed in)
+  refreshActiveWork() // learn whether a project/ticket is running, so the widget + gate are right from the start
   // Show the window when someone opened the app themselves, or when this computer still needs signing in.
   if (!HIDDEN || !sync.loadDevice()) openWindow()
 })

@@ -14,6 +14,7 @@ body{color:var(--t1);font:400 13px/1.4 Inter,system-ui,sans-serif;padding:14px;d
 .shell{position:relative;background:linear-gradient(180deg,rgba(26,18,40,.92),rgba(10,8,16,.94));backdrop-filter:blur(16px);border:1px solid var(--line);border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.55),0 0 0 1px rgba(0,0,0,.4),0 0 24px -4px color-mix(in srgb,var(--c) 40%,transparent);cursor:grab;display:flex;align-items:center;gap:9px;padding:6px 14px 6px 8px;height:40px;transition:border-radius .25s,height .25s,box-shadow .3s}
 .shell:active{cursor:grabbing}
 .mark{width:26px;height:26px;border-radius:50%;background:var(--elev);display:grid;place-items:center;position:relative;flex:none}
+.mark img{width:15px;height:15px;object-fit:contain}
 .mark::after{content:"";position:absolute;right:-1px;bottom:-1px;width:9px;height:9px;border-radius:50%;background:var(--c);border:2px solid #120a1a;animation:br 2.5s ease-out infinite}
 @keyframes br{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c) 60%,transparent)}70%,100%{box-shadow:0 0 0 8px transparent}}
 .paused .mark::after,.offline .mark::after,.idle .mark::after,.break .mark::after{animation:none}
@@ -30,7 +31,28 @@ body{color:var(--t1);font:400 13px/1.4 Inter,system-ui,sans-serif;padding:14px;d
 .btns{display:flex;gap:6px}
 .btns button{all:unset;flex:1;text-align:center;padding:7px 0;border-radius:9px;border:1px solid var(--line);font-size:11px;cursor:pointer;color:var(--t1);transition:.15s}
 .btns button:hover{background:var(--elev)}
-.btns .p{background:linear-gradient(100deg,#68428c,#8c5fb1);border-color:transparent}
+.btns .p{background:linear-gradient(100deg,#68428c,#8c5fb1);border-color:transparent;color:#fff}
+[hidden]{display:none!important}
+.onrow{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--t1);background:rgba(160,119,198,.16);border:1px solid var(--line);border-radius:9px;padding:7px 10px;margin-bottom:8px}
+.onrow s{width:7px;height:7px;border-radius:50%;background:var(--c);flex:none}
+.onrow .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.onrow .ptime{font:300 13px 'JetBrains Mono';font-variant-numeric:tabular-nums;color:var(--t1);flex:none}
+/* today-by-project breakdown */
+.bk{margin-bottom:10px}
+.bktoggle{all:unset;cursor:pointer;display:flex;align-items:center;justify-content:space-between;width:100%;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--t3);padding:2px 0 6px}
+.bktoggle:after{content:"▾";transition:.2s}.bktoggle.open:after{transform:rotate(180deg)}
+.bklist{display:flex;flex-direction:column;gap:6px;max-height:0;overflow:hidden;transition:max-height .25s}
+.bklist.open{max-height:160px;overflow:auto}
+.bkrow{display:flex;align-items:center;gap:7px;font-size:11px}
+.bkrow s{width:6px;height:6px;border-radius:2px;flex:none}
+.bkrow .bn{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--t2)}
+.bkrow .bt{font:300 11px 'JetBrains Mono';color:var(--t1);flex:none}
+.cta{all:unset;display:block;flex:1;text-align:center;background:linear-gradient(100deg,#C2410C,#EA7A1C);color:#fff;font-weight:500;font-size:11px;padding:8px 0;border-radius:9px;cursor:pointer}
+/* No project started: the whole pill glows amber and the dot pulses for attention. */
+.noproject .shell{border-color:rgba(251,146,60,.55);box-shadow:0 10px 30px rgba(0,0,0,.55),0 0 26px -2px rgba(251,146,60,.55)}
+.noproject .mark::after{animation:pulse 1.1s ease-in-out infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(251,146,60,.7)}50%{box-shadow:0 0 0 7px transparent}}
+.noproject .t{display:none}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -38,12 +60,14 @@ body{color:var(--t1);font:400 13px/1.4 Inter,system-ui,sans-serif;padding:14px;d
   <div class="w dot" id="w" style="--c:#34D399">
     <div class="shell" id="shell">
       <div class="head" style="display:contents">
-        <div class="mark"><svg width="15" height="14" viewBox="0 0 40 36"><defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#8c5fb1"/><stop offset="1" stop-color="#d1ade9"/></linearGradient></defs><path d="M1 2h14l5 30zM13 2h14l-7 30zM25 2h14L20 32z" fill="url(#g)"/></svg></div>
+        <div class="mark"><img src="assets/mark.png" alt=""></div>
         <span class="t" id="t">00:00:00</span>
         <span class="lbl" id="lbl">Working</span>
       </div>
       <div class="more"><div class="sub" id="sub">You&rsquo;re being tracked</div>
-        <div class="btns"><button class="p" id="open">Open tracker</button><button id="min">Minimize</button></div></div>
+        <div class="onrow" id="onrow" hidden><s></s><span class="nm" id="onname"></span><span class="ptime" id="ptime"></span></div>
+        <div class="bk" id="bk" hidden><button class="bktoggle" id="bktoggle">Today by project</button><div class="bklist" id="bklist"></div></div>
+        <div class="btns" id="btns"><button class="p" id="open">Open tracker</button><button id="min">Minimize</button><button class="cta" id="cta" hidden>Start a project &rarr;</button></div></div>
     </div>
   </div>
 
@@ -51,16 +75,34 @@ body{color:var(--t1);font:400 13px/1.4 Inter,system-ui,sans-serif;padding:14px;d
 const $=id=>document.getElementById(id),w=$('w');
 const S={
   working:{c:'#34D399',l:'Working'},
+  noproject:{c:'#FB923C',l:'No project'},
   idle:{c:'#FBBF24',l:'Idle'},
   break:{c:'#64748B',l:'On a break'},
   offline:{c:'#FB7185',l:'Offline'},
 };
-let st='working',mode='dot',secs=0,base=0,baseAt=Date.now();
+let st='working',mode='dot',secs=0,base=0,baseAt=Date.now(),project=null;
+let pbase=0,pbaseAt=Date.now(),breakdown=[],bkOpen=false; // per-project time + today's split
 const fmt=s=>[s/3600|0,(s/60|0)%60,s%60].map(n=>String(n).padStart(2,'0')).join(':');
+const COLORS=['#8C5FB1','#60A5FA','#34D399','#FBBF24','#F472B6'];
+const hm=s=>{const m=Math.round(s/60);return m>=60?`${m/60|0}h ${String(m%60).padStart(2,'0')}m`:`${m}m`;};
 
 function liveSecs(){
   // Tick forward only while actively working; otherwise hold the last server figure.
   return st==='working' ? base + Math.floor((Date.now()-baseAt)/1000) : base;
+}
+// Time on the current project today ticks while on a project; held otherwise.
+function liveProjectSecs(){ return (st==='working'&&project) ? pbase + Math.floor((Date.now()-pbaseAt)/1000) : pbase; }
+function renderBreakdown(){
+  const list=breakdown.filter(b=>b.seconds>0);
+  $('bk').hidden = !(project && list.length>=2); // only worth showing when ≥2 projects today
+  if($('bk').hidden) return;
+  const max=Math.max(...list.map(b=>b.seconds))||1;
+  $('bklist').innerHTML=list.map((b,i)=>{
+    const c=COLORS[i%COLORS.length];
+    const sec=b.running?liveProjectSecs():b.seconds;
+    return `<div class="bkrow"><s style="background:${c}"></s><span class="bn">${b.name.replace(/[<>&]/g,'')}${b.running?' · now':''}</span><span class="bt">${hm(sec)}</span></div>`;
+  }).join('');
+  $('bktoggle').classList.toggle('open',bkOpen); $('bklist').classList.toggle('open',bkOpen);
 }
 function paint(){
   const o=S[st]||S.working;
@@ -69,6 +111,12 @@ function paint(){
   w.className='w '+mode+' '+st;
   $('shell').style.width=mode==='exp'?'230px':'';
   $('t').textContent=fmt(liveSecs());
+  const noProj=st==='noproject';
+  // No project: amber CTA to start one. Otherwise the usual Open/Minimize, plus the project name when on one.
+  $('cta').hidden=!noProj; $('open').hidden=noProj; $('min').hidden=noProj;
+  if(noProj){ $('sub').textContent='Not working on anything yet'; $('onrow').hidden=true; $('bk').hidden=true; }
+  else if(project){ $('onrow').hidden=false; $('onname').textContent=project; $('ptime').textContent=fmt(liveProjectSecs()); renderBreakdown(); }
+  else { $('onrow').hidden=true; $('bk').hidden=true; }
   reportSize();
 }
 function reportSize(){
@@ -85,18 +133,26 @@ function apply(s){
   if(s.status)st=s.status;
   if(s.mode&&['dot','pill','exp'].includes(s.mode))mode=s.mode;
   if(typeof s.seconds==='number'){base=s.seconds;baseAt=Date.now();}
+  if(s.project!==undefined)project=s.project;
+  if(typeof s.projectSeconds==='number'){pbase=s.projectSeconds;pbaseAt=Date.now();}
+  if(Array.isArray(s.breakdown))breakdown=s.breakdown;
   if(s.sub!==undefined)$('sub').textContent=s.sub;
   paint();
 }
 window.agent.onWidget(apply);
 window.agent.widgetInit().then(apply);
 
-// one-second repaint of the clock
-setInterval(()=>{ $('t').textContent=fmt(liveSecs()); },1000);
+// one-second repaint of the clocks (total + current project + the running breakdown row)
+setInterval(()=>{
+  $('t').textContent=fmt(liveSecs());
+  if(st==='working'&&project){ $('ptime').textContent=fmt(liveProjectSecs()); if(bkOpen&&!$('bk').hidden)renderBreakdown(); }
+},1000);
 
 // ---- buttons ----
 $('open').onclick=e=>{e.stopPropagation();window.agent.openTracker();};
+$('cta').onclick=e=>{e.stopPropagation();window.agent.openPortal&&window.agent.openPortal();};
 $('min').onclick=e=>{e.stopPropagation();setMode('dot');};
+$('bktoggle').onclick=e=>{e.stopPropagation();bkOpen=!bkOpen;renderBreakdown();reportSize();};
 function setMode(m){mode=m;window.agent.widgetMode(m);paint();}
 
 // ---- drag the real window + click-to-cycle ----

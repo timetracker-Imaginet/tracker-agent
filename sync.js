@@ -8,6 +8,8 @@ const os = require('os')
 // Server address: TRACKER_API (for testing) or agent-config.json, which is built into the installer.
 const cfg = (() => { try { return require('./agent-config.json') } catch { return {} } })()
 const API = (process.env.TRACKER_API || cfg.api || 'http://localhost:4000').replace(/\/$/, '')
+// The staff portal (web) address: the "start your project" gate and widget open its work-allotment page.
+const PORTAL = (process.env.TRACKER_PORTAL || cfg.portal || 'http://localhost:5180').replace(/\/$/, '')
 const VERSION = app.getVersion()
 const file = name => path.join(app.getPath('userData'), name)
 
@@ -90,6 +92,32 @@ async function today() {
   try { return await call('GET', '/api/agent/today', null, device.token) } catch { return null }
 }
 
+// The admin's office Wi-Fi names (lowercased). The agent skips GPS when on one of these.
+async function officeWifi() {
+  const device = loadDevice()
+  if (!device) return []
+  try { const d = await call('GET', '/api/agent/office-wifi', null, device.token); return (d.ssids || []).map(s => String(s).toLowerCase()) } catch { return [] }
+}
+
+// Is the person working on a project/ticket right now? { working, kind, name }. null if unreachable (fail open).
+async function activeWork() {
+  const device = loadDevice()
+  if (!device) return null
+  try { return await call('GET', '/api/agent/active-work', null, device.token) } catch { return null }
+}
+
+// Today's allotted projects (with timer state), and starting one — for the gate's one-tap start buttons.
+async function myProjects() {
+  const device = loadDevice()
+  if (!device) return { projects: [] }
+  try { return await call('GET', '/api/agent/my-projects', null, device.token) } catch { return { projects: [] } }
+}
+async function startProject(aid, pid) {
+  const device = loadDevice()
+  if (!device) throw new Error('Not signed in.')
+  return call('POST', '/api/agent/start-project', { aid, pid }, device.token)
+}
+
 // The admin's list of unproductive sites/apps for this person.
 async function rules() {
   const device = loadDevice()
@@ -97,4 +125,4 @@ async function rules() {
   return call('GET', '/api/agent/rules', null, device.token)
 }
 
-module.exports = { API, loadDevice, pair, enqueue, flush, today, rules, waiting: () => outbox.length }
+module.exports = { API, PORTAL, loadDevice, pair, forgetDevice, enqueue, flush, today, activeWork, myProjects, startProject, officeWifi, rules, waiting: () => outbox.length }

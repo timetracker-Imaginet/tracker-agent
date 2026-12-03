@@ -2,7 +2,8 @@
 //   - Wi-Fi name (Windows: netsh, Mac: networksetup) — no permission needed,
 //   - exact place from the computer's location service (Windows), only if it is on and allowed.
 // If location is off, the person is asked ONCE (like a browser's "allow location?"). "No thanks" = never asked again.
-// Location is read at start, when work resumes (unlock / wake) and every 30 minutes — never continuously.
+// Location is read at every check-in (start, unlock/wake) and every check-out (lock, sleep, shutdown),
+// plus every 30 minutes — never continuously. Rapid lock/unlock is debounced so GPS isn't sampled repeatedly.
 const { execFile } = require('child_process')
 const fs = require('fs')
 const path = require('path')
@@ -52,30 +53,41 @@ async function exactPlace() {
   } catch { return { state: 'nodata' } }
 }
 
-let busy = false
+let busy = false, lastAt = 0, officeList = [], getOffice = null
+async function refreshOffice() { if (getOffice) try { officeList = await getOffice() } catch { /* keep the last list */ } }
+
 async function sample(why, { enqueue, ask }) {
   if (busy) return
+  // Debounce rapid check-in/out (lock↔unlock often fire together); start/periodic always run.
+  if (why !== 'start' && why !== 'periodic' && Date.now() - lastAt < 60 * 1000) return
   busy = true
   try {
     const p = prefs()
     const detail = { why }
     const wifi = await wifiName()
     if (wifi) detail.wifi = wifi.slice(0, 120)
-    if (!p.declined) {
+    const onOffice = !!wifi && officeList.includes(wifi.toLowerCase())
+    if (onOffice) detail.office = true
+    // On a known ImagiNET Wi-Fi the office is already known, so no GPS. Only track GPS off-office.
+    if (!onOffice && !p.declined) {
       const g = await exactPlace()
       if (g.state === 'ok') { detail.lat = g.lat; detail.lon = g.lon; detail.acc = g.acc }
       else if ((g.state === 'off' || g.state === 'denied') && !p.asked) { savePrefs({ asked: true }); ask() }
     }
     enqueue({ id: crypto.randomUUID(), type: 'location', at: new Date().toISOString(), detail })
+    lastAt = Date.now()
   } finally { busy = false }
 }
 
-function start({ enqueue, ask, dataDir }) {
+function start({ enqueue, ask, dataDir, officeWifi }) {
   prefsFile = path.join(dataDir, 'location-prefs.json')
+  getOffice = officeWifi || null
+  refreshOffice()
+  setInterval(refreshOffice, 30 * 60 * 1000) // keep the office Wi-Fi list fresh
   const go = why => sample(why, { enqueue, ask })
   setTimeout(() => go('start'), 15000)               // check-in (a little after start, once the network is up)
-  setInterval(() => go('periodic'), 30 * 60 * 1000)  // keeps the latest place for check-out
-  return { onResume: () => go('resume') }
+  setInterval(() => go('periodic'), 30 * 60 * 1000)  // keeps the latest place through the day
+  return { onResume: () => go('resume'), onAway: () => go('away') } // resume = re-check-in; away = check-out
 }
 
 // The person's answer to the one-time question.

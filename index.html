@@ -7,290 +7,359 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Time Tracker</title>
 <style>
-  /* ImagiNET Ventures: deep black, violet glow. System fonts only (the agent works offline). */
-  :root { --bg:#000000; --surface:#0D0A12; --elev:#181220; --line:rgb(185 143 215 / .16); --deep:#442268; --violet:#8C5FB1; --vl:#A077C6;
-    --t1:#F5F0FA; --t2:#B8AFC7; --t3:#8F869E; --ok:#34D399; --idle:#FBBF24; --off:#FB7185; --err:#FB7185;
-    --display:'Outfit','Segoe UI Variable Display','Segoe UI',system-ui,sans-serif; --mono:'JetBrains Mono','Cascadia Mono',Consolas,'SF Mono',monospace; color-scheme:dark }
-  * { box-sizing:border-box; margin:0 }
-  html, body { height:100% }
-  body { background:var(--bg); color:var(--t1); font:400 13px/1.4 system-ui,'Segoe UI',sans-serif; overflow:hidden; position:relative }
-  body::before { content:""; position:fixed; inset:0 0 auto; height:180px; background:radial-gradient(60% 100% at 50% 0,rgb(140 95 177 / .22),transparent); pointer-events:none }
-  [hidden] { display:none !important }
-  .view { position:absolute; inset:0; padding:22px 26px 20px; display:flex; flex-direction:column }
-  .micro { font-size:10px; letter-spacing:.18em; text-transform:uppercase; color:var(--t3) }
+/* ImagiNET Ventures agent window. Self-hosted fonts (works offline); follows the OS light/dark theme. */
+:root{--bg:#000;--s:#0D0A12;--s2:#181220;--ln:rgb(185 143 215 / .16);--f:#F5F0FA;--f2:#B8AFC7;--f3:#8F869E;--v:#A077C6;--vs:#D1ADE9;--vt:rgb(160 119 198 / .16);
+  --ok:#34D399;--away:#60A5FA;--idle:#FBBF24;--brk:#FB923C;--off:#FB7185;--g:linear-gradient(100deg,#68428C,#8C5FB1);
+  --display:'Outfit',system-ui,sans-serif;--mono:'JetBrains Mono','Cascadia Mono',Consolas,monospace;color-scheme:dark}
+:root[data-theme="light"]{--bg:#fff;--s:#fff;--s2:#F7F3FB;--ln:rgb(68 34 104 / .14);--f:#1A0833;--f2:#55486B;--f3:#7A6E8F;--v:#7B519D;--vs:#442268;--vt:#F4EDFA;
+  --ok:#059669;--away:#2F7DE1;--idle:#B77F08;--brk:#EA7A1C;--off:#E5546B;--g:linear-gradient(100deg,#58317E,#8C5FB1);color-scheme:light}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--f);font:400 13px/1.45 Inter,system-ui,sans-serif;overflow:hidden;position:relative}
+body::before{content:"";position:fixed;inset:0 0 auto;height:200px;background:radial-gradient(60% 100% at 50% 0,color-mix(in srgb,var(--v) 18%,transparent),transparent);pointer-events:none;z-index:0}
+[hidden]{display:none!important}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.micro{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--f3);font-weight:500}
+svg.i{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
 
-  /* sign in */
-  .si { align-items:center; text-align:center; padding-top:30px }
-  .glow { position:absolute; top:6px; left:50%; width:300px; height:160px; transform:translateX(-50%); background:radial-gradient(closest-side,rgb(140 95 177 / .35),transparent); filter:blur(10px); pointer-events:none }
-  .logo { position:relative; margin-bottom:28px }
-  /* lighten: the logo's dark edges melt into the background instead of showing as a box */
-  .logo img { width:230px; max-width:72vw; height:auto; display:block; mix-blend-mode:lighten }
-  .card { position:relative; width:100%; text-align:left; background:rgba(21,18,38,.55); border:1px solid var(--line); border-radius:16px; padding:22px 20px }
-  h1 { font:300 22px var(--display); margin-bottom:4px } .sub { color:var(--t2); font-size:12px; margin-bottom:18px }
-  .f { position:relative; margin-bottom:12px }
-  .f input { width:100%; background:var(--elev); border:1px solid var(--line); border-radius:10px; padding:20px 40px 7px 13px; color:var(--t1); font:14px system-ui,'Segoe UI',sans-serif; outline:0; transition:.18s }
-  .f input:focus { border-color:var(--vl); box-shadow:0 0 0 3px rgb(160 119 198 / .35) }
-  .f label { position:absolute; left:13px; top:15px; color:var(--t3); transition:.15s; pointer-events:none; font-size:13px }
-  .f input:focus + label, .f input:not(:placeholder-shown) + label { top:6px; font-size:10px; color:var(--vl) }
-  .f .eye { all:unset; position:absolute; right:10px; top:12px; cursor:pointer; color:var(--t3); font-size:12px; padding:2px 4px; border-radius:6px }
-  .f .eye:focus-visible { outline:2px solid var(--vl) }
-  .f.bad input { border-color:var(--err) } .msg { color:var(--err); font-size:11px; min-height:15px; margin:-6px 0 6px 2px }
-  .btn { all:unset; box-sizing:border-box; width:100%; text-align:center; padding:12px; border-radius:10px; background:linear-gradient(100deg,#68428C,#8C5FB1); font-weight:500; cursor:pointer; position:relative; overflow:hidden; transition:.2s }
-  .btn::after { content:""; position:absolute; inset:0; background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.28) 50%,transparent 65%); transform:translateX(-120%); transition:transform .6s }
-  .btn:hover::after { transform:translateX(120%) } .btn:active { transform:scale(.985) } .btn:focus-visible { outline:2px solid var(--vl); outline-offset:2px }
-  .btn[aria-busy="true"] { opacity:.7; pointer-events:none }
-  .tag { margin-top:auto; font:200 11px var(--display); letter-spacing:.28em; color:var(--deep) }
+/* title bar (frameless window) */
+.bar{height:38px;display:flex;align-items:center;justify-content:space-between;padding:0 4px 0 14px;position:relative;z-index:4;-webkit-app-region:drag}
+.bar .t{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--f3);letter-spacing:.14em;text-transform:uppercase;font-weight:500}
+.bar .t img{width:17px;height:17px;object-fit:contain}
+.bar .w{display:flex;-webkit-app-region:no-drag}
+.bar .w span{width:34px;height:26px;display:grid;place-items:center;border-radius:7px;color:var(--f3);font-size:13px;cursor:pointer}
+.bar .w span:hover{background:var(--s2);color:var(--f)}.bar .w span:last-child:hover{background:var(--off);color:#fff}
 
-  /* main */
-  .top { display:flex; align-items:flex-start; justify-content:space-between; gap:10px }
-  .pill { display:inline-flex; align-items:center; gap:8px; margin-top:8px; padding:5px 12px 5px 10px; border-radius:99px; border:1px solid var(--line); background:var(--surface); font-size:11px; letter-spacing:.14em; text-transform:uppercase }
-  .split { flex-wrap:wrap; row-gap:4px }
-  .dot { width:8px; height:8px; border-radius:50%; background:var(--c,var(--ok)); animation:br 2.5s ease-out infinite }
-  .pill.away .dot { --c:var(--idle); animation:none } .pill.off .dot { --c:var(--off); animation:none }
-  @keyframes br { 0% { box-shadow:0 0 0 0 rgba(52,211,153,.55) } 70%,100% { box-shadow:0 0 0 8px rgba(52,211,153,0) } }
-  .ai { display:inline-flex; align-items:center; gap:6px; margin:8px 0 0 6px; padding:5px 10px; border-radius:99px; border:1px solid var(--line); color:var(--vl); font-size:11px }
-  .mini { width:104px; height:auto; flex:none; margin-top:2px; mix-blend-mode:lighten } /* company logo; the orb is only the app icon */
-  .hero { position:relative; width:196px; height:196px; margin:14px auto 4px }
-  .hero svg { position:absolute; inset:0; transform:rotate(-90deg) }
-  .hero .in { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center }
-  .time { font:200 36px var(--mono); letter-spacing:-.02em; font-variant-numeric:tabular-nums }
-  .hero .micro { margin-top:4px }
-  .split { display:flex; justify-content:center; gap:14px; color:var(--t2); font-size:11px; margin-bottom:10px }
-  .split b { color:var(--t1); font-weight:500; font-family:var(--mono) }
-  .strip { display:flex; gap:2px; height:30px; align-items:flex-end }
-  .strip i { flex:1; border-radius:2px; background:var(--elev); height:30% }
-  .strip i.a { background:linear-gradient(#8C5FB1,#68428C); height:100% }
-  .strip i.m { background:#2DD4BF; height:75% }   /* away work */
-  .strip i.b { background:#FBBF24; opacity:.8; height:45% }   /* break */
-  .strip i.i { background:#94A3B8; opacity:.7; height:35% }   /* idle */
-  .strip i.o { background:#B91C1C; opacity:.8; height:25% }   /* offline */
-  .strip i.f { opacity:.35 }
-  .axis { display:flex; justify-content:space-between; color:var(--t3); font-size:10px; margin-top:5px }
-  .legend { display:flex; gap:12px; color:var(--t3); font-size:10px; margin-top:6px }
-  .legend s { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:5px; vertical-align:-1px; text-decoration:none }
-  .recent { margin-top:12px; background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:4px 14px; overflow:auto; min-height:0; flex:1 }
-  .row { display:flex; justify-content:space-between; gap:10px; padding:8px 0; border-bottom:1px solid var(--line) }
-  .row:last-child { border:0 } .row em { font:normal 300 12px var(--mono); color:var(--t2) }
-  .row .aw { color:var(--idle) } .row .bk { color:var(--vl) }
-  .foot { margin-top:12px; display:flex; align-items:center; justify-content:space-between; color:var(--t2); font-size:11px }
-  .foot .ok { color:var(--ok) } .foot .warn { color:var(--idle) }
-  .ghost { all:unset; cursor:pointer; color:var(--t2); padding:6px 10px; border-radius:8px; border:1px solid var(--line); font-size:11px; transition:.18s }
-  .ghost:hover, .ghost:focus-visible { background:var(--elev); color:var(--t1) }
-  .drawer { position:absolute; left:0; right:0; bottom:0; background:#0b0914; border-top:1px solid var(--line); border-radius:16px 16px 0 0; padding:18px 24px 24px; transform:translateY(105%); transition:.25s ease-out; z-index:5 }
-  .drawer.on { transform:none } .drawer h2 { font:300 16px var(--display); margin-bottom:10px }
-  .kv { display:flex; justify-content:space-between; gap:12px; padding:7px 0; border-bottom:1px solid var(--line); font-size:11px; color:var(--t2) }
-  .kv code { font:300 11px var(--mono); color:var(--t1); max-width:220px; overflow-wrap:anywhere; text-align:right }
-  .drawer .ghost { display:block; margin-top:14px; text-align:center }
-  @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important } }
+.view{position:absolute;inset:38px 0 0;padding:0 26px 20px;display:flex;flex-direction:column;z-index:1}
+
+/* sign in */
+.si{align-items:center;text-align:center;padding-top:26px}
+.logo{display:flex;justify-content:center}.logo img{height:46px;width:auto;max-width:82%;object-fit:contain}
+.si h1{font:300 24px var(--display);margin-top:40px}.si .sub{color:var(--f2);font-size:13px;margin-top:6px;max-width:260px}
+.pin{display:flex;gap:12px;margin-top:26px}
+.pin input{width:56px;height:64px;text-align:center;font:300 28px var(--mono);color:var(--f);background:var(--s);border:1px solid var(--ln);border-radius:14px;outline:0;transition:.18s;caret-color:var(--v)}
+.pin input:focus{border-color:var(--v);box-shadow:0 0 0 4px color-mix(in srgb,var(--v) 22%,transparent)}
+.pin.bad input{border-color:var(--off);animation:sh .35s}.pin.bad input:focus{box-shadow:0 0 0 4px color-mix(in srgb,var(--off) 22%,transparent)}
+@keyframes sh{20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}
+.err{min-height:18px;margin-top:10px;font-size:12px;color:var(--off)}
+.show{all:unset;cursor:pointer;margin-top:2px;font-size:12px;color:var(--f2);display:inline-flex;gap:6px;align-items:center}.show:hover{color:var(--f)}
+.btn{all:unset;box-sizing:border-box;width:100%;text-align:center;padding:13px;border-radius:12px;background:var(--g);color:#fff;font-weight:500;cursor:pointer;margin-top:22px;box-shadow:0 6px 18px color-mix(in srgb,var(--v) 35%,transparent);transition:.18s}
+.btn:hover{transform:translateY(-1px)}.btn[aria-busy="true"]{opacity:.5;pointer-events:none}
+.fg{margin-top:18px;font-size:12px;color:var(--f3)}.fg a{color:var(--v);font-weight:500;cursor:pointer}
+.tag{margin-top:auto;font:200 10px var(--display);letter-spacing:.28em;text-transform:uppercase;color:var(--f3)}
+
+/* main */
+.who{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:2px}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:5px 12px 5px 10px;border-radius:99px;border:1px solid var(--ln);background:var(--s);font-size:11px;letter-spacing:.14em;text-transform:uppercase;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--c,var(--ok));animation:br 2.5s ease-out infinite}
+@keyframes br{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c,var(--ok)) 55%,transparent)}70%,100%{box-shadow:0 0 0 8px transparent}}
+.steady .dot{animation:none}
+.ai{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:4px 10px;border-radius:99px;border:1px solid var(--ln);color:var(--v);font-size:11px}
+.hero{position:relative;width:190px;height:190px;margin:12px auto 0}
+.hero svg{position:absolute;inset:0;transform:rotate(-90deg)}
+.hero .in{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.time{font:200 36px var(--mono);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.hero .micro{margin-top:4px}
+#ring{color:var(--c,var(--ok));transition:stroke-dashoffset 1.2s cubic-bezier(.2,.8,.2,1),color .3s;filter:drop-shadow(0 0 5px color-mix(in srgb,var(--v) 60%,transparent))}
+.left{text-align:center;color:var(--f2);margin-top:10px;font-size:12px}.left b{color:var(--f);font-weight:500}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);margin-top:16px;border-top:1px solid var(--ln);border-bottom:1px solid var(--ln);padding:11px 0}
+.stats div{text-align:center;border-left:1px solid var(--ln)}.stats div:first-child{border:0}
+.stats .micro{font-size:9px;letter-spacing:.1em;display:flex;justify-content:center;align-items:center;gap:5px}.stats s{width:6px;height:6px;border-radius:50%;background:var(--c)}
+.stats b{display:block;font:300 14px var(--mono);margin-top:5px}.stats .z b{color:var(--f3)}
+.tl{position:relative;height:26px;background:var(--s2);border-radius:8px;margin-top:18px;overflow:hidden}
+.tl i{position:absolute;top:0;bottom:0;background:var(--c)}
+.now{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--f);z-index:2}
+.ax{position:relative;height:14px;margin-top:6px}.ax span{position:absolute;transform:translateX(-50%);font-size:10px;color:var(--f3)}
+.rec{margin-top:14px;background:var(--s);border:1px solid var(--ln);border-radius:14px;padding:2px 14px;overflow:auto;min-height:0;flex:1}
+.rec .r{display:flex;justify-content:space-between;gap:10px;padding:9px 0;font-size:12px;color:var(--f2)}.rec .r+.r{border-top:1px solid var(--ln)}
+.rec .r .mono{color:var(--f3);font-size:11px}.rec .aw{color:var(--idle)}.rec .bk{color:var(--v)}
+.foot{margin-top:12px;display:flex;align-items:center;justify-content:space-between;font-size:11px}
+.foot .ok{color:var(--ok)}.foot .warn{color:var(--idle)}
+.fb{position:relative}
+.gb{all:unset;cursor:pointer;height:32px;width:32px;display:inline-flex;align-items:center;justify-content:center;border-radius:10px;border:1px solid var(--ln);color:var(--f2);font-size:14px;transition:.15s}.gb:hover{background:var(--s2);color:var(--f)}
+.menu{position:absolute;right:0;bottom:40px;background:var(--s);border:1px solid var(--ln);border-radius:12px;padding:5px;min-width:180px;box-shadow:0 14px 40px rgba(0,0,0,.35);opacity:0;transform:translateY(6px);pointer-events:none;transition:.18s;z-index:6}
+.menu.on{opacity:1;transform:none;pointer-events:auto}
+.menu a{display:block;padding:8px 10px;border-radius:8px;font-size:12px;color:var(--f2);cursor:pointer}.menu a:hover{background:var(--vt);color:var(--f)}
+.drawer{position:absolute;left:0;right:0;bottom:0;background:var(--s);border-top:1px solid var(--ln);border-radius:16px 16px 0 0;padding:18px 24px 22px;transform:translateY(106%);transition:.25s ease-out;z-index:8}.drawer.on{transform:none}
+.drawer h2{font:300 17px var(--display);margin-bottom:10px}.drawer p{font-size:12px;color:var(--f2);line-height:1.6}
+.kv{display:flex;justify-content:space-between;gap:14px;padding:8px 0;border-bottom:1px solid var(--ln);font-size:12px;color:var(--f2)}.kv code{font:300 11px var(--mono);color:var(--f);text-align:right;overflow-wrap:anywhere}
+.cl{all:unset;cursor:pointer;display:block;margin-top:14px;width:100%;text-align:center;height:34px;line-height:34px;border-radius:10px;border:1px solid var(--ln);color:var(--f2);font-size:12px}.cl:hover{background:var(--s2);color:var(--f)}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute"><defs>
-  <linearGradient id="rg" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#68428C"/><stop offset="1" stop-color="#B98FD7"/></linearGradient>
-</defs></svg>
+<svg width="0" height="0" style="position:absolute"><defs><linearGradient id="mk" x1="0" x2="1"><stop offset="0" stop-color="#8C5FB1"/><stop offset="1" stop-color="#D1ADE9"/></linearGradient></defs></svg>
+
+<div class="bar">
+  <div class="t"><img src="assets/mark.png" alt="">Time Tracker</div>
+  <div class="w"><span id="bmin" title="Minimize">─</span><span id="bclose" title="Close">✕</span></div>
+</div>
 
 <!-- SIGN IN -->
 <section class="view si" id="signin" hidden>
-  <div class="glow"></div>
   <div class="logo"><img src="assets/logo.png" alt="ImagiNET Ventures"></div>
-  <form class="card" id="form" novalidate>
-    <h1>Sign in</h1>
-    <p class="sub">Enter your 4-digit tracker PIN. You only do this once on this computer.</p>
-    <div class="f" id="fp"><input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="4" placeholder=" "><label for="pin">PIN</label>
-      <button type="button" class="eye" id="eye" aria-label="Show PIN" aria-pressed="false">Show</button></div>
-    <div class="msg" id="msg" role="alert"></div>
-    <button class="btn" id="btn" type="submit">Sign in</button>
-    <p class="sub" style="margin-top:10px">Forgot your PIN? Reset it from the tracker portal, then sign in here.</p>
-  </form>
-  <div class="tag">EXPERIENCE THAT EVOLVES.</div>
+  <h1>Enter your PIN</h1>
+  <p class="sub">4 digits. You only do this once on this computer.</p>
+  <div class="pin" id="pin">
+    <input inputmode="numeric" maxlength="1" type="password" autocomplete="off" aria-label="PIN digit 1">
+    <input inputmode="numeric" maxlength="1" type="password" autocomplete="off" aria-label="PIN digit 2">
+    <input inputmode="numeric" maxlength="1" type="password" autocomplete="off" aria-label="PIN digit 3">
+    <input inputmode="numeric" maxlength="1" type="password" autocomplete="off" aria-label="PIN digit 4">
+  </div>
+  <div class="err" id="err" role="alert"></div>
+  <button class="show" id="sh"><svg class="i" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><span>Show PIN</span></button>
+  <button class="btn" id="go" aria-busy="false">Sign in</button>
+  <p class="fg">Forgot your PIN? Reset it in the tracker portal, then sign in here.</p>
+  <div class="tag">Experience that evolves.</div>
 </section>
 
 <!-- MAIN -->
 <section class="view" id="main" hidden>
-  <div class="top">
-    <div>
-      <div class="micro" id="who"></div>
-      <span class="pill" id="pill"><span class="dot"></span><span id="state">Working</span></span>
-      <span class="ai" id="ai" hidden>✦ Claude working</span>
-    </div>
-    <img class="mini" src="assets/logo.png" alt="ImagiNET Ventures">
+  <div class="who">
+    <span class="micro" id="who"></span>
+    <span class="pill steady" id="pill"><span class="dot"></span><span id="state">Working</span></span>
   </div>
+  <div class="ai" id="ai" hidden>✦ Claude Code active</div>
 
-  <div class="hero" aria-label="Working time today">
-    <svg viewBox="0 0 196 196" aria-hidden="true">
-      <circle cx="98" cy="98" r="90" fill="none" stroke="#181220" stroke-width="4"/>
-      <circle id="ring" cx="98" cy="98" r="90" fill="none" stroke="url(#rg)" stroke-width="4" stroke-linecap="round"
-        stroke-dasharray="565.5" stroke-dashoffset="565.5" style="transition:stroke-dashoffset 1.4s ease-out;filter:drop-shadow(0 0 6px rgb(140 95 177 / .7))"/>
+  <div class="hero" aria-label="Worked today">
+    <svg viewBox="0 0 190 190" aria-hidden="true">
+      <circle cx="95" cy="95" r="87" fill="none" stroke="var(--s2)" stroke-width="5"/>
+      <circle id="ring" cx="95" cy="95" r="87" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-dasharray="546.6" stroke-dashoffset="546.6"/>
     </svg>
-    <div class="in"><div class="time" id="time">00:00:00</div><div class="micro">Working today</div></div>
+    <div class="in"><div class="time" id="time">00:00:00</div><div class="micro">Worked today</div></div>
   </div>
-  <div class="split"><span>At desk <b id="desk">0h 00m</b></span><span>Away work <b id="awayw">0h 00m</b></span><span>Idle <b id="idl">0h 00m</b></span><span>Breaks <b id="brk">0h 00m</b></span></div>
+  <p class="left" id="left"></p>
 
-  <div>
-    <div class="strip" id="strip" aria-hidden="true"></div>
-    <div class="axis" id="axis"></div>
-    <div class="legend"><span><s style="background:#8B5CF6"></s>At desk</span><span><s style="background:#2DD4BF"></s>Away work</span><span><s style="background:#94A3B8"></s>Idle</span><span><s style="background:#FBBF24"></s>Break</span><span><s style="background:#B91C1C"></s>Offline</span></div>
+  <div class="stats">
+    <div style="--c:var(--ok)"><span class="micro"><s></s>At desk</span><b id="desk">0h 00m</b></div>
+    <div style="--c:var(--away)"><span class="micro"><s></s>Away</span><b id="awayw">0h 00m</b></div>
+    <div style="--c:var(--brk)"><span class="micro"><s></s>Breaks</span><b id="brk">0h 00m</b></div>
+    <div style="--c:var(--idle)"><span class="micro"><s></s>Idle</span><b id="idl">0h 00m</b></div>
   </div>
 
-  <div class="recent" id="recent"><div class="row"><span class="micro">Recent</span><em></em></div></div>
+  <div class="tl" id="tl"></div><div class="ax" id="ax"></div>
 
-  <div class="foot"><span id="sync">Connecting…</span><button class="ghost" id="more" hidden aria-label="Details">⋯</button></div>
+  <div class="rec" id="rec"></div>
 
-  <!-- Developer details: test build only, never shown to staff. -->
-  <div class="drawer" id="drawer" role="dialog" aria-label="Details">
-    <h2>Details (test build)</h2>
+  <div class="foot">
+    <span id="sync">Connecting…</span>
+    <div class="fb">
+      <button class="gb" id="more" aria-label="More">⋯</button>
+      <div class="menu" id="menu">
+        <a id="mWhat">What's tracked</a>
+        <a id="mDiag" hidden>Diagnostics</a>
+        <a id="mOut" hidden>Sign out (test build)</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- What's tracked: honest, plain summary for the person being tracked. -->
+  <div class="drawer" id="wdrawer" role="dialog" aria-label="What's tracked">
+    <h2>What's tracked</h2>
+    <p>Your working time today — time at your desk, away-from-desk work you've explained, breaks and idle time. The agent notices when the computer sleeps, locks or goes idle, and whether Claude Code is working. It does not read your files, messages or keystrokes.</p>
+    <button class="cl" data-close="wdrawer">Close</button>
+  </div>
+
+  <!-- Diagnostics: test build only, never shown to staff. -->
+  <div class="drawer" id="drawer" role="dialog" aria-label="Diagnostics">
+    <h2>Diagnostics</h2>
     <div class="kv"><span>Server</span><code id="api"></code></div>
+    <div class="kv"><span>Agent</span><code id="ver"></code></div>
     <div class="kv"><span>Idle limit</span><code id="idle"></code></div>
     <div class="kv"><span>Log file</span><code id="log"></code></div>
-    <button class="ghost" id="close">Close</button>
+    <button class="cl" data-close="drawer">Close</button>
   </div>
 </section>
 
 <script>
-  const $ = id => document.getElementById(id)
-  const AWAY = ['suspend', 'lock', 'idle_start', 'shutdown'], BACK = ['resume', 'unlock', 'idle_end']
-  const pad = n => String(n).padStart(2, '0')
-  const hms = s => `${pad(s / 3600 | 0)}:${pad((s / 60 | 0) % 60)}:${pad(s % 60 | 0)}`
-  const hm = m => `${Math.floor((m || 0) / 60)}h ${pad((m || 0) % 60)}m`
-  const clock = iso => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+const $ = id => document.getElementById(id)
+const AWAY = ['suspend', 'lock', 'idle_start', 'shutdown'], BACK = ['resume', 'unlock', 'idle_end']
+const pad = n => String(n).padStart(2, '0')
+const hms = s => `${pad(s / 3600 | 0)}:${pad((s / 60 | 0) % 60)}:${pad(s % 60 | 0)}`
+const hm = m => `${Math.floor((m || 0) / 60)}h ${pad((m || 0) % 60)}m`
+const clock = iso => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+// Status → ring/pill colour. Working breathes; everything else is steady.
+const COLOR = { working: '--ok', idle: '--idle', on_break: '--brk', away: '--away', offline: '--off' }
+const LABEL = { working: 'Working', idle: 'Idle', on_break: 'On break', away: 'Away', offline: 'Offline' }
 
-  // Fallback so the page can be previewed in a normal browser (no agent behind it): sample data.
-  const bridge = window.agent || demoAgent()
+// Fallback so the page previews in a normal browser (no agent behind it).
+const bridge = window.agent || demoAgent()
 
-  // ---- sign in ----
-  $('eye').onclick = () => {
-    const p = $('pin'), show = p.type === 'password'
-    p.type = show ? 'text' : 'password'
-    $('eye').textContent = show ? 'Hide' : 'Show'; $('eye').setAttribute('aria-pressed', String(show))
-  }
-  // Keep the PIN field to 4 digits only.
-  $('pin').addEventListener('input', () => { $('pin').value = $('pin').value.replace(/\D/g, '').slice(0, 4) })
-  $('form').addEventListener('submit', async ev => {
-    ev.preventDefault()
-    const pin = $('pin').value.trim()
-    $('fp').classList.remove('bad'); $('msg').textContent = ''
-    if (!/^\d{4}$/.test(pin)) { $('fp').classList.add('bad'); $('msg').textContent = 'Enter your 4-digit PIN.'; return }
-    $('btn').setAttribute('aria-busy', 'true'); $('btn').textContent = 'Signing in…'
-    const r = await bridge.pair(pin)
-    $('btn').removeAttribute('aria-busy'); $('btn').textContent = 'Sign in'
-    if (!r.ok) { $('msg').textContent = r.error; return }
-    $('pin').value = ''
-    show(r.state)
+// ---- window chrome ----
+$('bmin').onclick = () => bridge.winMin && bridge.winMin()
+$('bclose').onclick = () => bridge.winClose && bridge.winClose()
+
+// ---- PIN sign-in (4 boxes, auto-submits on the 4th digit) ----
+const ins = [...document.querySelectorAll('#pin input')]
+const pinVal = () => ins.map(i => i.value).join('')
+ins.forEach((el, i) => {
+  el.addEventListener('input', () => {
+    el.value = el.value.replace(/\D/g, '').slice(-1)
+    $('pin').classList.remove('bad'); $('err').textContent = ''
+    if (el.value && i < 3) ins[i + 1].focus()
+    if (pinVal().length === 4) doPair()
   })
-
-  // ---- main ----
-  let base = null // today's numbers from the server + when they were read
-  function show(s) {
-    $('signin').hidden = s.signedIn; $('main').hidden = !s.signedIn
-    $('api').textContent = s.api
-    if (!s.signedIn) return
-    $('who').textContent = `${s.user.name} · ${s.deviceName}`
-    const el = $('sync')
-    if (s.ok && !s.waiting) { el.className = 'ok'; el.textContent = `✓ Synced${s.lastSent ? ' ' + clock(s.lastSent) : ''}` }
-    else { el.className = 'warn'; el.textContent = `${s.waiting} waiting to send${s.error ? ' · offline' : ''}` }
-  }
-
-  function setState(kind) {
-    const pill = $('pill')
-    pill.className = 'pill' + (kind === 'working' ? '' : kind === 'offline' ? ' off' : ' away')
-    $('state').textContent = { working: 'Working', idle: 'Idle', on_break: 'On break', away: 'Away', offline: 'Offline' }[kind] || 'Working'
-  }
-
-  function today(t) {
+  el.addEventListener('keydown', e => {
+    if (e.key === 'Backspace' && !el.value && i > 0) { ins[i - 1].focus(); ins[i - 1].value = '' }
+    if (e.key === 'Enter') doPair()
+  })
+  el.addEventListener('paste', e => {
+    const t = (e.clipboardData.getData('text') || '').replace(/\D/g, '').slice(0, 4)
     if (!t) return
-    base = { ...t, readAt: Date.now() }
-    $('desk').textContent = hm(t.deskWorkMinutes); $('awayw').textContent = hm(t.awayWorkMinutes); $('brk').textContent = hm(t.breakMinutes); $('idl').textContent = hm(t.idleMinutes)
-    setState(t.status)
-    drawStrip(t.pieces)
-    tick()
-  }
-
-  const DAY_SECS = 9 * 3600 // office working day: 9 hours
-  // The ring fills towards the 9-hour office day; the timer keeps ticking between server updates while working.
-  function tick() {
-    if (!base) return
-    const live = base.status === 'working' ? (Date.now() - base.readAt) / 1000 : 0
-    const secs = Math.max(0, base.workMinutes * 60 + live)
-    $('time').textContent = hms(secs)
-    $('ring').style.strokeDashoffset = 565.5 * (1 - Math.min(secs / DAY_SECS, 1))
-  }
-  setInterval(tick, 1000)
-
-  // Day strip: 64 small bars from the start of the day to the end of the working day (or now).
-  function drawStrip(pieces) {
-    const H = 3600e3, now = Date.now(), d0 = new Date(); d0.setHours(9, 0, 0, 0) // office day starts 9 AM
-    const first = pieces.length ? Date.parse(pieces[0].start) : now
-    let from = Math.min(d0.getTime(), Math.floor(first / H) * H)
-    let to = Math.max(from + 9 * H, Math.ceil(now / H) * H)
-    const N = 64, step = (to - from) / N, st = $('strip')
-    st.innerHTML = ''
-    for (let i = 0; i < N; i++) {
-      const mid = from + step * (i + .5), b = document.createElement('i')
-      const p = pieces.find(x => Date.parse(x.start) <= mid && Date.parse(x.end) > mid)
-      b.className = mid > now ? 'f' : p ? ({ work: 'a', away_work: 'm', idle: 'i', break: 'b', offline: 'o' }[p.kind] || '') : ''
-      st.appendChild(b)
-    }
-    const ax = $('axis'); ax.innerHTML = ''
-    for (let k = 0; k <= 4; k++) {
-      const t = new Date(from + (to - from) * k / 4), s = document.createElement('span')
-      s.textContent = t.toLocaleTimeString([], { hour: 'numeric' }).replace(':00', '').replace(' ', '').toLowerCase()
-      ax.appendChild(s)
-    }
-  }
-
-  // Recent events (newest first, 6 shown).
-  const recent = []
-  function add(e) {
-    if (e.type === 'break_reason') return
-    recent.unshift(e); recent.length = Math.min(recent.length, 6)
-    const box = $('recent'); box.innerHTML = '<div class="row"><span class="micro">Recent</span><em></em></div>'
-    for (const x of recent) {
-      const r = document.createElement('div'); r.className = 'row'
-      r.innerHTML = '<span></span><em></em>'
-      r.children[0].textContent = x.label
-      r.children[0].className = AWAY.includes(x.type) ? 'aw' : BACK.includes(x.type) ? 'bk' : ''
-      r.children[1].textContent = clock(x.at)
-      box.appendChild(r)
-    }
-    // Until the server's numbers arrive (or while offline), the latest event sets the status.
-    if (e.type !== 'agent_start' && e.type !== 'heartbeat') {
-      setState(AWAY.includes(e.type) ? 'away' : 'working')
-      if (base && !AWAY.includes(e.type)) base.status = 'working'
-      if (base && AWAY.includes(e.type)) { tick(); base = { ...base, workMinutes: base.workMinutes + (base.status === 'working' ? (Date.now() - base.readAt) / 60000 : 0), readAt: Date.now(), status: 'away' } }
-    }
-  }
-
-  $('more').onclick = () => $('drawer').classList.add('on')
-  $('close').onclick = () => $('drawer').classList.remove('on')
-
-  bridge.init().then(({ events, logFile, idleSeconds, state, claude, today: t }) => {
-    $('ai').hidden = !claude
-    $('log').textContent = logFile
-    $('more').hidden = !logFile // details only in the test build
-    $('idle').textContent = idleSeconds >= 60 ? `${Math.round(idleSeconds / 60)} min` : `${idleSeconds} s`
-    events.forEach(add)
-    show(state)
-    today(t)
-    bridge.onEvent(add)
-    bridge.onStatus(show)
-    bridge.onToday(today)
-    bridge.onClaude(busy => { $('ai').hidden = !busy })
+    e.preventDefault();[...t].forEach((c, k) => (ins[k].value = c)); ins[Math.min(t.length, 3)].focus()
+    if (pinVal().length === 4) doPair()
   })
+})
+let signing = false
+async function doPair() {
+  const pin = pinVal()
+  if (pin.length < 4 || signing) return
+  signing = true; $('go').setAttribute('aria-busy', 'true'); $('go').textContent = 'Signing in…'; $('err').textContent = ''
+  const r = await bridge.pair(pin)
+  signing = false; $('go').removeAttribute('aria-busy'); $('go').textContent = 'Sign in'
+  if (!r.ok) { badPin(r.error); return }
+  ins.forEach(i => (i.value = ''))
+  show(r.state)
+}
+function badPin(msg) {
+  $('pin').classList.remove('bad'); void $('pin').offsetWidth; $('pin').classList.add('bad')
+  $('err').textContent = msg || 'That PIN is not right.'
+  ins.forEach(i => (i.value = '')); ins[0].focus()
+}
+$('go').onclick = doPair
+let shown = false
+$('sh').onclick = () => { shown = !shown; ins.forEach(i => (i.type = shown ? 'text' : 'password')); $('sh').querySelector('span').textContent = shown ? 'Hide PIN' : 'Show PIN' }
 
-  function demoAgent() {
-    const H = 3600e3, d = new Date(); d.setHours(9, 30, 0, 0); const s = d.getTime(), at = h => new Date(s + h * H).toISOString()
-    const pieces = [{ kind: 'work', start: at(0), end: at(2) }, { kind: 'break', start: at(2), end: at(2.6), reason: 'Lunch' },
-      { kind: 'work', start: at(2.6), end: at(3.5) }, { kind: 'away_work', start: at(3.5), end: at(4), reason: 'Meeting' }, { kind: 'work', start: at(4), end: new Date().toISOString() }]
-    const signedIn = !location.hash.includes('signin')
-    const st = { signedIn, user: { name: 'hemA' }, deviceName: 'DESKTOP-P1JA6C0', api: 'http://localhost:4001', ok: true, waiting: 0, lastSent: new Date().toISOString() }
-    return {
-      init: async () => ({ events: [{ type: 'agent_start', label: 'Agent started', at: at(0) }, { type: 'lock', label: 'Screen locked', at: at(2) }, { type: 'unlock', label: 'Screen unlocked', at: at(2.6) }],
-        logFile: 'C:\\…\\time-tracker-agent\\activity.log', idleSeconds: 600, state: st, claude: true,
-        today: { status: 'working', workMinutes: 272, deskWorkMinutes: 242, awayWorkMinutes: 30, breakMinutes: 36, pieces } }),
-      pair: async () => ({ ok: true, state: { ...st, signedIn: true } }),
-      onEvent() {}, onStatus() {}, onToday() {}, onClaude() {},
-    }
+// ---- main ----
+let base = null // today's numbers from the server + when they were read
+function show(s) {
+  $('signin').hidden = s.signedIn; $('main').hidden = !s.signedIn
+  $('api').textContent = s.api
+  if (!s.signedIn) { setTimeout(() => ins[0]?.focus(), 150); return }
+  $('who').textContent = `${s.user.name} · ${s.deviceName}`
+  const el = $('sync')
+  if (s.ok && !s.waiting) { el.className = 'ok'; el.textContent = `✓ Synced${s.lastSent ? ' ' + clock(s.lastSent) : ''}` }
+  else { el.className = 'warn'; el.textContent = `${s.waiting} waiting to send${s.error ? ' · offline' : ''}` }
+}
+
+function setState(kind) {
+  $('pill').className = 'pill' + (kind === 'working' ? '' : ' steady')
+  $('state').textContent = LABEL[kind] || 'Working'
+  document.documentElement.style.setProperty('--c', `var(${COLOR[kind] || '--ok'})`)
+}
+
+function today(t) {
+  if (!t) return
+  base = { ...t, readAt: Date.now() }
+  $('desk').textContent = hm(t.deskWorkMinutes); $('awayw').textContent = hm(t.awayWorkMinutes); $('brk').textContent = hm(t.breakMinutes); $('idl').textContent = hm(t.idleMinutes)
+  for (const [id, m] of [['awayw', t.awayWorkMinutes], ['brk', t.breakMinutes], ['idl', t.idleMinutes], ['desk', t.deskWorkMinutes]]) $(id).parentElement.classList.toggle('z', !m)
+  setState(t.status)
+  drawTimeline(t.pieces || [])
+  tick()
+}
+
+const DAY_SECS = 9 * 3600 // office working day: 9 hours
+const RING = 546.6        // 2πr, r = 87
+function tick() {
+  if (!base) return
+  const live = base.status === 'working' ? (Date.now() - base.readAt) / 1000 : 0
+  const secs = Math.max(0, base.workMinutes * 60 + live)
+  $('time').textContent = hms(secs)
+  $('ring').style.strokeDashoffset = RING * (1 - Math.min(secs / DAY_SECS, 1))
+  const leftSecs = Math.max(0, DAY_SECS - secs)
+  if (leftSecs <= 0) $('left').innerHTML = '<b>Day complete.</b> Nice work.'
+  else {
+    const finish = new Date(Date.now() + leftSecs * 1000)
+    $('left').innerHTML = `<b>${hm(Math.round(leftSecs / 60))}</b> left${base.status === 'working' ? ` · finish by about <b>${clock(finish)}</b>` : ''}`
   }
+}
+setInterval(tick, 1000)
+
+// Continuous timeline from the start of the office day to now (or the day's end), coloured by what happened.
+function drawTimeline(pieces) {
+  const H = 3600e3, now = Date.now(), d0 = new Date(); d0.setHours(9, 0, 0, 0)
+  const first = pieces.length ? Date.parse(pieces[0].start) : now
+  const from = Math.min(d0.getTime(), Math.floor(first / H) * H)
+  const to = Math.max(from + 9 * H, Math.ceil(now / H) * H)
+  const span = to - from
+  const col = { work: '--ok', away_work: '--away', idle: '--idle', break: '--brk', offline: '--off' }
+  const pct = t => Math.max(0, Math.min(100, (t - from) / span * 100))
+  $('tl').innerHTML = pieces.map(p => {
+    const l = pct(Date.parse(p.start)), w = Math.max(0.4, pct(Math.min(Date.parse(p.end), now)) - l)
+    return `<i style="left:${l}%;width:${w}%;--c:var(${col[p.kind] || '--s2'})"></i>`
+  }).join('') + `<div class="now" style="left:${pct(now)}%"></div>`
+  const ax = $('ax'); ax.innerHTML = ''
+  for (let k = 0; k <= 4; k++) {
+    const d = new Date(from + span * k / 4), s = document.createElement('span')
+    s.style.left = k / 4 * 100 + '%'
+    s.textContent = d.toLocaleTimeString([], { hour: 'numeric' }).replace(':00', '').replace(' ', '').toLowerCase()
+    ax.appendChild(s)
+  }
+}
+
+// Recent events (newest first, 6 shown).
+const recent = []
+function add(e) {
+  if (e.type === 'break_reason' || e.type === 'heartbeat') return
+  recent.unshift(e); recent.length = Math.min(recent.length, 6)
+  $('rec').innerHTML = ''
+  for (const x of recent) {
+    const r = document.createElement('div'); r.className = 'r'
+    const a = document.createElement('span'); a.textContent = x.label
+    a.className = AWAY.includes(x.type) ? 'aw' : BACK.includes(x.type) ? 'bk' : ''
+    const b = document.createElement('span'); b.className = 'mono'; b.textContent = clock(x.at)
+    r.append(a, b); $('rec').appendChild(r)
+  }
+  // Until the server's numbers arrive (or while offline), the latest event sets the status.
+  if (e.type !== 'agent_start') {
+    setState(AWAY.includes(e.type) ? 'away' : 'working')
+    if (base && !AWAY.includes(e.type)) base.status = 'working'
+    if (base && AWAY.includes(e.type)) { tick(); base = { ...base, workMinutes: base.workMinutes + (base.status === 'working' ? (Date.now() - base.readAt) / 60000 : 0), readAt: Date.now(), status: 'away' } }
+  }
+}
+
+// ---- menu + drawers ----
+$('more').onclick = e => { e.stopPropagation(); $('menu').classList.toggle('on') }
+document.addEventListener('click', () => $('menu').classList.remove('on'))
+$('mWhat').onclick = () => $('wdrawer').classList.add('on')
+$('mDiag').onclick = () => $('drawer').classList.add('on')
+$('mOut').onclick = () => bridge.signOut && bridge.signOut()
+document.querySelectorAll('[data-close]').forEach(b => (b.onclick = () => $(b.dataset.close).classList.remove('on')))
+
+// ---- theme: follow the OS ----
+const mq = matchMedia('(prefers-color-scheme: light)')
+const theme = () => { document.documentElement.dataset.theme = mq.matches ? 'light' : 'dark' }
+mq.addEventListener('change', theme); theme()
+
+bridge.init().then(({ events, logFile, idleSeconds, version, state, claude, today: t }) => {
+  $('ai').hidden = !claude
+  $('log').textContent = logFile
+  $('ver').textContent = version || ''
+  $('mDiag').hidden = $('mOut').hidden = !logFile // Diagnostics + Sign out: test build only
+  $('idle').textContent = idleSeconds >= 60 ? `${Math.round(idleSeconds / 60)} min` : `${idleSeconds} s`
+  events.forEach(add)
+  show(state)
+  today(t)
+  bridge.onEvent(add)
+  bridge.onStatus(show)
+  bridge.onToday(today)
+  bridge.onClaude(busy => { $('ai').hidden = !busy })
+})
+
+function demoAgent() {
+  const H = 3600e3, d = new Date(); d.setHours(9, 30, 0, 0); const s = d.getTime(), at = h => new Date(s + h * H).toISOString()
+  const pieces = [{ kind: 'work', start: at(0), end: at(2) }, { kind: 'break', start: at(2), end: at(2.6), reason: 'Lunch' },
+    { kind: 'work', start: at(2.6), end: at(3.5) }, { kind: 'away_work', start: at(3.5), end: at(4), reason: 'Meeting' }, { kind: 'work', start: at(4), end: new Date().toISOString() }]
+  const signedIn = !location.hash.includes('signin')
+  const st = { signedIn, user: { name: 'hemA' }, deviceName: 'DESKTOP-P1JA6C0', api: 'http://localhost:4001', ok: true, waiting: 0, lastSent: new Date().toISOString() }
+  return {
+    init: async () => ({ events: [{ type: 'agent_start', label: 'Agent started', at: at(0) }, { type: 'lock', label: 'Screen locked', at: at(2) }, { type: 'unlock', label: 'Screen unlocked', at: at(2.6) }],
+      logFile: 'C:\\…\\time-tracker-agent\\activity.log', idleSeconds: 600, version: '0.4.0', state: st, claude: true,
+      today: { status: 'working', workMinutes: 272, deskWorkMinutes: 242, awayWorkMinutes: 30, breakMinutes: 36, idleMinutes: 0, pieces } }),
+    pair: async pin => (pin === '0000' ? { ok: false, error: 'That PIN is not right.' } : { ok: true, state: { ...st, signedIn: true } }),
+    onEvent() {}, onStatus() {}, onToday() {}, onClaude() {}, winMin() {}, winClose() {}, signOut() {},
+  }
+}
 </script>
 </body>
 </html>

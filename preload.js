@@ -12,6 +12,12 @@ contextBridge.exposeInMainWorld('agent', {
   answer: (id, reason, note) => ipcRenderer.invoke('answer', { id, reason, note }),
   onAskRefresh: fn => ipcRenderer.on('ask-refresh', () => fn()),
   openTracker: () => ipcRenderer.invoke('open-tracker'),
+  openPortal: () => ipcRenderer.invoke('open-portal'),
+  gateProjects: () => ipcRenderer.invoke('gate-projects'),
+  gateStart: (aid, pid) => ipcRenderer.invoke('gate-start', { aid, pid }),
+  winMin: () => ipcRenderer.invoke('win-min'),
+  winClose: () => ipcRenderer.invoke('win-close'),
+  signOut: () => ipcRenderer.invoke('sign-out'),
   // Floating widget
   widgetInit: () => ipcRenderer.invoke('widget-init'),
   onWidget: fn => ipcRenderer.on('widget', (_e, s) => fn(s)),
