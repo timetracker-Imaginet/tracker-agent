@@ -430,9 +430,9 @@ app.whenReady().then(() => {
     refreshToday()
     return { events, logFile: app.isPackaged ? '' : logFile, idleSeconds: IDLE_SECONDS, state: publicState(), claude: claude.isWorking(), today: todayData }
   })
-  ipcMain.handle('pair', async (_e, { email, password }) => {
+  ipcMain.handle('pair', async (_e, { pin }) => {
     try {
-      await sync.pair(String(email || ''), String(password || ''))
+      await sync.pair(String(pin || ''))
       sendNow()
       createWidget() // this PC is now signed in: show the floating widget
       return { ok: true, state: publicState() }

@@ -39,8 +39,8 @@ async function call(method, url, body, token) {
   return data
 }
 
-async function pair(email, password) {
-  const d = await call('POST', '/api/agent/pair', { email, password, deviceName: os.hostname(), platform: platform(), version: VERSION })
+async function pair(pin) {
+  const d = await call('POST', '/api/agent/pair', { pin, deviceName: os.hostname(), platform: platform(), version: VERSION })
   const device = { token: d.token, deviceId: d.device.id, deviceName: d.device.name, user: d.user, api: API }
   saveDevice(device)
   return device

@@ -2,7 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('agent', {
   init: () => ipcRenderer.invoke('init'),
-  pair: (email, password) => ipcRenderer.invoke('pair', { email, password }),
+  pair: pin => ipcRenderer.invoke('pair', { pin }),
   onEvent: fn => ipcRenderer.on('event', (_e, ev) => fn(ev)),
   onStatus: fn => ipcRenderer.on('status', (_e, s) => fn(s)),
   locationAnswer: allow => ipcRenderer.invoke('location-answer', !!allow),
