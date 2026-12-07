@@ -19,11 +19,10 @@
   body { font: 400 13px/1.45 Inter, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; color: var(--f); padding: 6px; }
   .pop { position: relative; height: 100%; background: var(--s); border: 1px solid var(--ln); border-radius: 18px; overflow: hidden;
          display: flex; flex-direction: column; transform: translateX(110%); opacity: 0;
-         transition: transform .45s cubic-bezier(.2,.8,.2,1), opacity .3s; -webkit-app-region: drag; }
+         transition: transform .45s cubic-bezier(.2,.8,.2,1), opacity .3s; }
   .pop.in { transform: none; opacity: 1 }
   .pop::before { content: ""; position: absolute; inset: 0 0 auto; height: 90px; pointer-events: none;
                  background: radial-gradient(60% 100% at 30% 0, color-mix(in srgb, var(--v) 28%, transparent), transparent); }
-  button, a { -webkit-app-region: no-drag }
   .top { position: relative; display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 0 18px }
   .brand { display: flex; align-items: center; gap: 8px; font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: var(--f3); font-weight: 500 }
   .x { all: unset; cursor: pointer; color: var(--f3); width: 26px; height: 26px; display: grid; place-items: center; border-radius: 7px; font-size: 12px }

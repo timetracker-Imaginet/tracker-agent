@@ -50,7 +50,6 @@ p{color:var(--f2);font-size:12px;line-height:1.5;margin:0 auto 13px}p b{color:va
   <div class="spin" id="spin"></div>
   <div id="list" hidden></div>
   <button class="btn" id="portal" hidden>Open the tracker portal</button>
-  <button class="link" id="manage" hidden>Manage in the portal →</button>
   <div class="err" id="err"></div>
   <div class="lock"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>This can’t be skipped — it closes once a timer is running.</div>
 </div>
@@ -62,7 +61,6 @@ p{color:var(--f2);font-size:12px;line-height:1.5;margin:0 auto 13px}p b{color:va
 
   const PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>'
   $('portal').onclick = () => window.agent.openPortal()
-  $('manage').onclick = () => window.agent.openPortal()
 
   async function start(aid, pid, btn) {
     [...$('list').children].forEach(b => (b.disabled = true)); $('err').textContent = ''
@@ -86,7 +84,7 @@ p{color:var(--f2);font-size:12px;line-height:1.5;margin:0 auto 13px}p b{color:va
         b.onclick = () => start(p.aid, p.pid, b)
         $('list').appendChild(b)
       }
-      $('manage').hidden = false
+      $('portal').hidden = false
     } else {
       // Nothing allotted today → send them to the portal to pick or request one.
       $('msg').innerHTML = 'You have no project allotted today. <b>Request or pick one</b> in the portal, then start its timer.'
@@ -95,6 +93,14 @@ p{color:var(--f2);font-size:12px;line-height:1.5;margin:0 auto 13px}p b{color:va
   }
 
   window.agent.gateProjects().then(d => render((d && d.projects) || [])).catch(() => render([]))
+
+  // Keep the window just tall enough for the card, so its transparent area never sits over — and swallow
+  // clicks meant for — the portal's buttons behind it. Re-fit whenever the card's height changes (spinner →
+  // list/empty, errors, "what's new", etc.).
+  const card = document.querySelector('.card')
+  const fit = () => window.agent.gateResize(Math.ceil(card.getBoundingClientRect().height) + 20)
+  new ResizeObserver(fit).observe(card)
+  fit()
 
   const mq = matchMedia('(prefers-color-scheme: light)')
   const theme = () => document.documentElement.dataset.theme = mq.matches ? 'light' : 'dark'
