@@ -10,9 +10,15 @@
 !macroend
 
 !macro customUnInstall
-  ; A real removal (not an update): let the agent tell the server it is being uninstalled.
-  ${ifNot} ${isUpdated}
-    ExecWait '"$INSTDIR\Time Tracker.exe" --uninstalling'
-  ${endIf}
+  ; Stop the per-minute restart task first, so nothing relaunches the agent mid-uninstall.
   nsExec::Exec 'schtasks /Delete /F /TN "Time Tracker agent restart"'
+  ; A real removal (not an update): tell the server it is being uninstalled, then fully clean up.
+  ${ifNot} ${isUpdated}
+    ; Report the uninstall to the server while the agent can still reach it.
+    ExecWait '"$INSTDIR\Time Tracker.exe" --uninstalling'
+    ; Kill any still-running copies so their files can be deleted (otherwise the app lingers in Apps).
+    nsExec::Exec 'taskkill /F /IM "Time Tracker.exe"'
+    ; Remove the auto-start entry so it cannot resurrect itself at the next login.
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "electron.app.Time Tracker"
+  ${endIf}
 !macroend

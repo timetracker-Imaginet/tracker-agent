@@ -548,6 +548,23 @@ async function reportUninstall() {
   app.exit(0)
 }
 
+// Make the "kill it and it comes back" rule reliable: the installer creates a per-minute restart task, but
+// if it is missing (install step skipped/failed, or an older build) recreate it on startup. Windows + packaged
+// only; idempotent (/F overwrites); runs off the main thread via child_process so startup isn't blocked.
+function ensureRestartTask() {
+  if (process.platform !== 'win32') return
+  const { execFile } = require('child_process')
+  const TN = 'Time Tracker agent restart'
+  execFile('schtasks', ['/Query', '/TN', TN], err => {
+    if (!err) return // already present
+    execFile('schtasks', ['/Create', '/F', '/SC', 'MINUTE', '/MO', '1', '/TN', TN, '/TR', `"${process.execPath}" --hidden`], e => {
+      if (e) return
+      const ps = `Set-ScheduledTask -TaskName '${TN}' -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit 0 -MultipleInstances IgnoreNew)`
+      execFile('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps], () => { /* best effort */ })
+    })
+  })
+}
+
 // ---- Auto-update ----
 // Installed builds quietly check GitHub Releases for a newer version, download it in the background,
 // and apply it on the next quit/restart — so the tray never disappears mid-day. Dev runs (electron .)
@@ -590,7 +607,7 @@ app.whenReady().then(() => {
   if (UNINSTALLING) return reportUninstall()
   logFile = path.join(app.getPath('userData'), 'activity.log')
   // Installed app: start with the computer, quietly in the tray.
-  if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] })
+  if (app.isPackaged) { app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] }); ensureRestartTask() }
 
   tray = new Tray(icon(false))
   tray.setContextMenu(Menu.buildFromTemplate([
