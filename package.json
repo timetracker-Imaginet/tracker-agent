@@ -1,7 +1,7 @@
 {
   "name": "time-tracker-agent",
   "productName": "Time Tracker",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Time Tracker desktop agent",
   "author": "ImagiNET Ventures",
   "main": "main.js",
@@ -16,6 +16,7 @@
   "type": "commonjs",
   "dependencies": {
     "electron-updater": "^6.3.9",
+    "pusher-js": "^8.6.0",
     "ws": "^8.23.1"
   },
   "devDependencies": {
@@ -67,7 +68,7 @@
       "artifactName": "Time-Tracker-Setup-${version}.${ext}"
     },
     "mac": {
-      "target": "dmg",
+      "target": [{ "target": "dmg", "arch": ["universal"] }],
       "icon": "assets/icon.png",
       "category": "public.app-category.productivity"
     }
