@@ -718,7 +718,8 @@ app.whenReady().then(() => {
     if (locWin && !locWin.isDestroyed()) locWin.close()
   })
   // Unproductive sites/apps: app in front + browser extension; only matches of the admin's list are reported.
-  usage.start({ sync, enqueue: e => { sync.enqueue(e) }, dataDir: app.getPath('userData') })
+  // Unproductive sites: turned off for now (commented out, not deleted).
+  // usage.start({ sync, enqueue: e => { sync.enqueue(e) }, dataDir: app.getPath('userData') })
   checkGapOnStart() // PC was off / agent not running for a while today: that break needs a reason too
   markAlive()
   showQuestion()    // questions left open before a restart come back
