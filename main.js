@@ -378,7 +378,7 @@ function createWidget() {
   widgetWin.setIgnoreMouseEvents(true, { forward: true })
   widgetWin.loadFile('widget.html')
   widgetWin.on('session-end', onSessionEnd) // catch shutdown even when the main window is closed (destroyed)
-  widgetWin.once('ready-to-show', () => widgetWin.showInactive())
+  widgetWin.once('ready-to-show', () => { if (!(gateWin && !gateWin.isDestroyed())) widgetWin.showInactive() }) // hidden while the start card is up
   widgetWin.webContents.on('did-finish-load', () => { pushWidget(); refreshToday() }) // show the current total at once
   widgetWin.on('closed', () => { widgetWin = null })
 }
@@ -469,7 +469,7 @@ function showGate() {
   const W = 380, H = 360, area = screen.getPrimaryDisplay().workArea
   gateWin = new BrowserWindow({
     width: W, height: H, x: area.x + area.width - W - 20, y: area.y + area.height - H - 20,
-    frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false,
+    frame: false, transparent: true, resizable: false, movable: true, minimizable: false, maximizable: false,
     closable: false, skipTaskbar: true, alwaysOnTop: true, focusable: true, show: false, title: 'Start your project',
     icon: path.join(__dirname, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
@@ -477,11 +477,15 @@ function showGate() {
   gateWin.setAlwaysOnTop(true, 'floating')
   gateWin.setVisibleOnAllWorkspaces(true)
   gateWin.loadFile('gate.html', { query: { at: todayData?.firstIn || '' } })
-  gateWin.once('ready-to-show', () => { gateWin.show(); if (widgetWin && !widgetWin.isDestroyed()) widgetWin.moveTop() })
+  // only one at a time: the start card replaces the widget while it is up
+  gateWin.once('ready-to-show', () => { gateWin.show(); if (widgetWin && !widgetWin.isDestroyed()) widgetWin.hide() })
   gateWin.on('close', e => { if (!gateWin.allowClose) e.preventDefault() }) // can't be dismissed
   gateWin.on('closed', () => { gateWin = null })
 }
-function closeGate() { if (gateWin && !gateWin.isDestroyed()) { gateWin.allowClose = true; gateWin.destroy() } }
+function closeGate() {
+  if (gateWin && !gateWin.isDestroyed()) { gateWin.allowClose = true; gateWin.destroy() }
+  if (widgetWin && !widgetWin.isDestroyed() && !widgetWin.isVisible()) widgetWin.showInactive() // widget back once the card goes
+}
 
 // Ask the server what the person is working on, update the widget, and show/hide the gate.
 async function refreshActiveWork() {

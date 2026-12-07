@@ -13,7 +13,9 @@
 *{box-sizing:border-box;margin:0}
 html,body{height:100%}
 body{background:transparent;color:var(--f);font:400 13px/1.4 Inter,system-ui,sans-serif;display:grid;place-items:end center;padding:10px;overflow:hidden}
-.card{width:100%;background:var(--s);border:1px solid color-mix(in srgb,var(--warn) 30%,var(--ln));border-radius:16px;padding:18px 20px 15px;text-align:center;
+img{-webkit-user-drag:none}
+/* drag the card anywhere to move it out of the way; controls stay clickable */
+.card{-webkit-app-region:drag;cursor:grab;user-select:none;width:100%;background:var(--s);border:1px solid color-mix(in srgb,var(--warn) 30%,var(--ln));border-radius:16px;padding:18px 20px 15px;text-align:center;
   box-shadow:none}
 .logo{height:26px;width:auto;max-width:70%;object-fit:contain;margin-bottom:11px}
 .badge{display:inline-flex;align-items:center;gap:7px;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--warn);
@@ -41,6 +43,7 @@ p{color:var(--f2);font-size:12px;line-height:1.5;margin:0 auto 13px}p b{color:va
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
+<style>button,a,input,select,textarea,[role=button],.no-drag{-webkit-app-region:no-drag;cursor:pointer}</style>
 <body>
 <div class="card">
   <img class="logo" src="assets/logo.png" alt="ImagiNET Ventures">

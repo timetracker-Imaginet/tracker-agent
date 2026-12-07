@@ -10,6 +10,7 @@
 html,body{height:100%;background:transparent;overflow:hidden}
 body{color:var(--t1);font:400 13px/1.4 Inter,system-ui,sans-serif;padding:14px;display:flex;justify-content:flex-end;align-items:flex-start}
 /* widget */
+img{-webkit-user-drag:none;user-drag:none}
 .w{z-index:20;user-select:none;touch-action:none;transition:opacity .3s,filter .3s}
 .shell{position:relative;background:linear-gradient(180deg,rgba(26,18,40,.92),rgba(10,8,16,.94));border:1px solid var(--line);border-radius:999px;box-shadow:none;cursor:grab;display:flex;align-items:center;gap:9px;padding:6px 14px 6px 8px;height:40px;transition:border-radius .25s,height .25s,box-shadow .3s}
 .shell:active{cursor:grabbing}
@@ -60,7 +61,7 @@ body{color:var(--t1);font:400 13px/1.4 Inter,system-ui,sans-serif;padding:14px;d
   <div class="w dot" id="w" style="--c:#34D399">
     <div class="shell" id="shell">
       <div class="head" style="display:contents">
-        <div class="mark"><img src="assets/mark.png" alt=""></div>
+        <div class="mark"><img src="assets/mark.png" alt="" draggable="false"></div>
         <span class="t" id="t">00:00:00</span>
         <span class="lbl" id="lbl">Working</span>
       </div>
@@ -164,6 +165,8 @@ w.addEventListener('mouseleave',()=>{ overWidget=false; if(!drag) setIgnore(true
 
 // ---- drag the real window + click-to-cycle ----
 let drag=null,moved=false;
+// never start a native HTML drag (the logo would be dropped into Chrome as a new tab)
+document.addEventListener('dragstart',e=>e.preventDefault());
 $('shell').addEventListener('pointerdown',e=>{
   if(e.target.closest('button'))return;
   drag={x:e.screenX,y:e.screenY};moved=false;
