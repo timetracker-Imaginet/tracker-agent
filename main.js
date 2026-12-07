@@ -399,20 +399,42 @@ function reflectSignedOut() {
 // A socket to the server, authenticated with this PC's device token. When an admin logs the computer out,
 // the server pushes { type: 'signed_out' } and we sign out at once — no waiting for the next poll. The poll /
 // 401 handling stays the fallback, so a blocked or dropped socket only means we fall back to ~15–30s.
-let liveWs = null, liveTimer = null
-function closeLive() { clearTimeout(liveTimer); liveTimer = null; if (liveWs) { try { liveWs.removeAllListeners(); liveWs.close() } catch { /* ignore */ } liveWs = null } }
+// On the live site (Vercel) there is no socket on the server, so the message comes through Pusher instead:
+// the server gives us Pusher's public key and this PC's private channel; we listen there for 'signed_out'.
+let liveWs = null, liveTimer = null, livePusher = null
+function closeLive() {
+  clearTimeout(liveTimer); liveTimer = null
+  if (liveWs) { try { liveWs.removeAllListeners(); liveWs.close() } catch { /* ignore */ } liveWs = null }
+  if (livePusher) { try { livePusher.disconnect() } catch { /* ignore */ } livePusher = null }
+}
 function scheduleLive(ms = 5000) { clearTimeout(liveTimer); liveTimer = setTimeout(() => { if (sync.loadDevice()) connectLive() }, ms) }
-function connectLive() {
+const liveSignedOut = () => { closeLive(); sync.forgetDevice(); reflectSignedOut() } // admin logged this computer out
+async function connectLive() {
   const device = sync.loadDevice()
   if (!device) return closeLive()
   closeLive()
+  let rt = null
+  try { rt = await sync.realtime() } catch { /* older server or offline: try the direct socket below */ }
+  if (!sync.loadDevice()) return
+  if (rt?.pusher?.key) {
+    const Pusher = require('pusher-js')
+    livePusher = new Pusher(rt.pusher.key, {
+      cluster: rt.pusher.cluster,
+      channelAuthorization: {
+        customHandler: ({ socketId, channelName }, cb) =>
+          sync.pusherAuth(socketId, channelName).then(a => cb(null, a)).catch(e => cb(e, null)),
+      },
+    })
+    livePusher.subscribe(rt.channel).bind('signed_out', liveSignedOut) // pusher-js reconnects by itself
+    return
+  }
   const url = sync.API.replace(/^http/i, 'ws') + '/api/agent/ws'
   let ws
   try { ws = new WebSocket(url, { headers: { Authorization: `Bearer ${device.token}` } }) } catch { return scheduleLive(15000) }
   liveWs = ws
   ws.on('message', raw => {
     let m; try { m = JSON.parse(raw.toString()) } catch { return }
-    if (m.type === 'signed_out') { sync.forgetDevice(); reflectSignedOut() } // admin logged this computer out
+    if (m.type === 'signed_out') liveSignedOut()
   })
   ws.on('close', () => { if (liveWs === ws) { liveWs = null; if (sync.loadDevice()) scheduleLive() } }) // reconnect while still signed in
   ws.on('error', () => { try { ws.close() } catch { /* ignore */ } })

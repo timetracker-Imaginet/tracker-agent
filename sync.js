@@ -133,4 +133,16 @@ async function rules() {
   return call('GET', '/api/agent/rules', null, device.token)
 }
 
-module.exports = { API, PORTAL, loadDevice, pair, forgetDevice, enqueue, flush, today, activeWork, myProjects, startProject, officeWifi, rules, waiting: () => outbox.length }
+// Instant sign-out: Pusher's public key + this PC's channel, and permission to listen on it.
+async function realtime() {
+  const device = loadDevice()
+  if (!device) return null
+  return call('GET', '/api/agent/realtime', null, device.token)
+}
+async function pusherAuth(socketId, channel) {
+  const device = loadDevice()
+  if (!device) throw new Error('signed out')
+  return call('POST', '/api/agent/pusher-auth', { socket_id: socketId, channel_name: channel }, device.token)
+}
+
+module.exports = { API, PORTAL, loadDevice, pair, forgetDevice, enqueue, flush, today, activeWork, myProjects, startProject, officeWifi, rules, realtime, pusherAuth, waiting: () => outbox.length }
