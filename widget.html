@@ -11,7 +11,7 @@ html,body{height:100%;background:transparent;overflow:hidden}
 body{color:var(--t1);font:400 13px/1.4 Inter,system-ui,sans-serif;padding:14px;display:flex;justify-content:flex-end;align-items:flex-start}
 /* widget */
 .w{z-index:20;user-select:none;touch-action:none;transition:opacity .3s,filter .3s}
-.shell{position:relative;background:linear-gradient(180deg,rgba(26,18,40,.92),rgba(10,8,16,.94));backdrop-filter:blur(16px);border:1px solid var(--line);border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.55),0 0 0 1px rgba(0,0,0,.4),0 0 24px -4px color-mix(in srgb,var(--c) 40%,transparent);cursor:grab;display:flex;align-items:center;gap:9px;padding:6px 14px 6px 8px;height:40px;transition:border-radius .25s,height .25s,box-shadow .3s}
+.shell{position:relative;background:linear-gradient(180deg,rgba(26,18,40,.92),rgba(10,8,16,.94));border:1px solid var(--line);border-radius:999px;box-shadow:none;cursor:grab;display:flex;align-items:center;gap:9px;padding:6px 14px 6px 8px;height:40px;transition:border-radius .25s,height .25s,box-shadow .3s}
 .shell:active{cursor:grabbing}
 .mark{width:26px;height:26px;border-radius:50%;background:var(--elev);display:grid;place-items:center;position:relative;flex:none}
 .mark img{width:15px;height:15px;object-fit:contain}
@@ -49,7 +49,7 @@ body{color:var(--t1);font:400 13px/1.4 Inter,system-ui,sans-serif;padding:14px;d
 .bkrow .bt{font:300 11px 'JetBrains Mono';color:var(--t1);flex:none}
 .cta{all:unset;display:block;flex:1;text-align:center;background:linear-gradient(100deg,#C2410C,#EA7A1C);color:#fff;font-weight:500;font-size:11px;padding:8px 0;border-radius:9px;cursor:pointer}
 /* No project started: the whole pill glows amber and the dot pulses for attention. */
-.noproject .shell{border-color:rgba(251,146,60,.55);box-shadow:0 10px 30px rgba(0,0,0,.55),0 0 26px -2px rgba(251,146,60,.55)}
+.noproject .shell{border-color:rgba(251,146,60,.55);box-shadow:none}
 .noproject .mark::after{animation:pulse 1.1s ease-in-out infinite}
 @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(251,146,60,.7)}50%{box-shadow:0 0 0 7px transparent}}
 .noproject .t{display:none}

@@ -292,10 +292,7 @@ function tick() {
   $('ring').style.strokeDashoffset = RING * (1 - Math.min(secs / daySecs, 1))
   const leftSecs = Math.max(0, daySecs - secs)
   if (leftSecs <= 0) $('left').innerHTML = '<b>Day complete.</b> Nice work.'
-  else {
-    const finish = new Date(Date.now() + leftSecs * 1000)
-    $('left').innerHTML = `<b>${hm(Math.round(leftSecs / 60))}</b> left${base.status === 'working' ? ` · finish by about <b>${clock(finish)}</b>` : ''}`
-  }
+  else $('left').textContent = ''
 }
 
 // Time by project — the same split as the attendance page, from the project/ticket timers; the remainder of

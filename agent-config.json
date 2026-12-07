@@ -1,14 +1,4 @@
 {
-  "api": "http://localhost:4001",
-  "portal": "http://localhost:5180",
-  "test": {
-    "_note": "TESTING ONLY. Idle after 1 minute and the break question after EVERY break (any length). Remove this whole block before staff rollout.",
-    "idleSeconds": 60,
-    "breakAskSeconds": 1,
-    "activeWorkSeconds": 5,
-    "gateGraceSeconds": 10,
-    "gateAlways": true,
-    "greetEveryTime": true,
-    "projectNudgeSeconds": 120
-  }
+  "api": "https://time-tracker-web-staging.vercel.app",
+  "portal": "https://time-tracker-web-staging.vercel.app"
 }

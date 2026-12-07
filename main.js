@@ -145,8 +145,14 @@ async function sendNow() {
 
 // Today's totals from the server, for the timer ring and day strip in the window.
 let todayData = null, todayAt = 0
-async function refreshToday() {
-  if (Date.now() - todayAt < 15 * 1000) return // at most every 15 s
+// Signed out / another person signed in: never show the previous person's day, not even for a few seconds.
+const EMPTY_DAY = { workMinutes: 0, deskWorkMinutes: 0, awayWorkMinutes: 0, breakMinutes: 0, idleMinutes: 0, status: 'away', pieces: [], projects: [] }
+function resetToday() {
+  todayData = null; todayAt = 0
+  send('today', EMPTY_DAY); pushWidget()
+}
+async function refreshToday(force) {
+  if (!force && Date.now() - todayAt < 15 * 1000) return // at most every 15 s
   todayAt = Date.now()
   const t = await sync.today()
   reflectSignedOut()
@@ -172,13 +178,19 @@ function trackBreak(type, e) {
   }
 }
 
+// A break is something to explain only within ONE day: away overnight / over a weekend (e.g. locked at 7 PM
+// Friday, back 11 AM Monday) is off-hours, not a break — never ask about it.
+const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString()
+const isAskable = q => sameDay(Date.parse(q.from), Date.parse(q.to))
+
 // ---- Long-break questions: saved on disk, so killing or restarting the agent doesn't skip them ----
 const pendingFile = () => path.join(app.getPath('userData'), 'pending-asks.json')
-function loadPending() { try { return JSON.parse(fs.readFileSync(pendingFile(), 'utf8')) } catch { return [] } }
+function loadPending() { try { return JSON.parse(fs.readFileSync(pendingFile(), 'utf8')).filter(isAskable) } catch { return [] } }
 function savePending(list) { try { fs.writeFileSync(pendingFile(), JSON.stringify(list)) } catch { /* retried on next change */ } }
 
 function addQuestion(from, to) {
   if (!sync.loadDevice()) return // not signed in: nothing is tracked for anyone yet
+  if (!sameDay(from, to)) return // spans a night: off-hours, not a break
   const list = loadPending()
   list.push({ id: crypto.randomUUID(), from: new Date(from).toISOString(), to: new Date(to).toISOString() })
   savePending(list)
@@ -192,8 +204,7 @@ function checkGapOnStart() {
   try {
     const { at } = JSON.parse(fs.readFileSync(aliveFile(), 'utf8'))
     const now = Date.now()
-    const sameDay = new Date(at).toDateString() === new Date(now).toDateString()
-    if (sameDay && now - at >= BREAK_ASK_SECONDS * 1000) addQuestion(at, now)
+    if (sameDay(at, now) && now - at >= BREAK_ASK_SECONDS * 1000) addQuestion(at, now)
   } catch { /* first start */ }
 }
 
@@ -351,7 +362,7 @@ function createWidget() {
     icon: path.join(__dirname, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
   })
-  widgetWin.setAlwaysOnTop(true, 'floating')
+  widgetWin.setAlwaysOnTop(true, 'pop-up-menu') // above the gate and toasts ('floating'), so it can always be dragged
   widgetWin.setVisibleOnAllWorkspaces(true)
   widgetWin.loadFile('widget.html')
   widgetWin.once('ready-to-show', () => widgetWin.showInactive())
@@ -364,6 +375,7 @@ function closeWidget() { if (widgetWin && !widgetWin.isDestroyed()) widgetWin.de
 // Test build only: forget this PC's sign-in so the PIN screen can be tried again.
 function signOut() {
   sync.forgetDevice()
+  resetToday()
   closeLive()
   closeWidget()
   closeGate()
@@ -379,7 +391,7 @@ function reflectSignedOut() {
   if (sync.loadDevice()) { wasSignedIn = true; return }
   if (!wasSignedIn) return // already on the PIN screen
   wasSignedIn = false
-  closeLive()
+  closeLive(); resetToday()
   closeWidget(); closeGate(); openWindow(); send('status', publicState())
 }
 
@@ -430,7 +442,7 @@ function showGate() {
   gateWin.setAlwaysOnTop(true, 'floating')
   gateWin.setVisibleOnAllWorkspaces(true)
   gateWin.loadFile('gate.html', { query: { at: todayData?.firstIn || '' } })
-  gateWin.once('ready-to-show', () => gateWin.show())
+  gateWin.once('ready-to-show', () => { gateWin.show(); if (widgetWin && !widgetWin.isDestroyed()) widgetWin.moveTop() })
   gateWin.on('close', e => { if (!gateWin.allowClose) e.preventDefault() }) // can't be dismissed
   gateWin.on('closed', () => { gateWin = null })
 }
@@ -591,6 +603,8 @@ app.whenReady().then(() => {
     try {
       await sync.pair(String(pin || ''))
       wasSignedIn = true
+      resetToday()        // start from zero, then load THIS person's day straight away
+      refreshToday(true)
       sendNow()
       createWidget() // this PC is now signed in: show the floating widget
       refreshActiveWork()
