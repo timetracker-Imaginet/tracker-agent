@@ -1,7 +1,7 @@
 {
   "name": "time-tracker-agent",
   "productName": "Time Tracker",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "description": "Time Tracker desktop agent",
   "author": "ImagiNET Ventures",
   "main": "main.js",
@@ -37,11 +37,8 @@
       "watch.js",
       "usage.js",
       "location.js",
-      "locask.html",
-      "greet.html",
       "preload.js",
-      "index.html",
-      "ask.html",
+      "*.html",
       "agent-config.json",
       "assets/**"
     ],

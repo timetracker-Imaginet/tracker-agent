@@ -294,10 +294,17 @@ function openWindow() {
   })
   win.loadFile('index.html')
   // Windows sends no powerMonitor 'shutdown'; a window's 'session-end' covers shutdown/restart/sign-out there.
-  win.on('session-end', () => { record('shutdown'); sync.flush() })
-  // Closing the window only hides it; the agent keeps running in the tray.
-  win.on('close', e => { if (!app.isQuitting) { e.preventDefault(); win.hide() } })
+  win.on('session-end', onSessionEnd)
+  // Closing the window destroys it (frees its renderer's memory); the agent keeps running in the tray and the
+  // widget stays. 'session-end' is also on the widget, so shutdown is still caught while this window is gone.
+  win.on('close', e => { if (!app.isQuitting) { e.preventDefault(); win.destroy() } })
+  win.on('closed', () => { win = null })
 }
+
+// Record the Windows shutdown/restart/sign-out once, from whichever window's 'session-end' fires first
+// (the main window and the always-alive widget both listen; they can fire together).
+let shutdownRecorded = false
+function onSessionEnd() { if (shutdownRecorded) return; shutdownRecorded = true; record('shutdown'); sync.flush() }
 
 // ---- Floating widget ----
 // A small frameless, transparent, always-on-top pill that sits on top of every window so the person
@@ -365,6 +372,7 @@ function createWidget() {
   widgetWin.setAlwaysOnTop(true, 'pop-up-menu') // above the gate and toasts ('floating'), so it can always be dragged
   widgetWin.setVisibleOnAllWorkspaces(true)
   widgetWin.loadFile('widget.html')
+  widgetWin.on('session-end', onSessionEnd) // catch shutdown even when the main window is closed (destroyed)
   widgetWin.once('ready-to-show', () => widgetWin.showInactive())
   widgetWin.webContents.on('did-finish-load', () => { pushWidget(); refreshToday() }) // show the current total at once
   widgetWin.on('closed', () => { widgetWin = null })
@@ -619,7 +627,7 @@ app.whenReady().then(() => {
   })
   // Frameless window chrome + test-build sign-out from the window's ⋯ menu.
   ipcMain.handle('win-min', () => win && win.minimize())
-  ipcMain.handle('win-close', () => win && win.hide()) // closing only hides; the agent stays in the tray
+  ipcMain.handle('win-close', () => { if (win && !win.isDestroyed()) win.close() }) // destroys the window; agent stays in the tray
   ipcMain.handle('sign-out', () => { if (!app.isPackaged) signOut() }) // test build only
   ipcMain.handle('pair', async (_e, { pin }) => {
     try {
