@@ -117,8 +117,9 @@
   let timer
   const close = () => { pop.classList.remove('in'); setTimeout(() => window.close(), 350) }
   setTimeout(() => { pop.classList.add("in"); timer = setTimeout(close, secs * 1000 + 400) }, 150)
-  pop.addEventListener('mouseenter', () => clearTimeout(timer))
-  pop.addEventListener('mouseleave', () => { clearTimeout(timer); timer = setTimeout(close, 3000) })
+  // Grab clicks only while the pointer is over the card; let the transparent area pass clicks to the desktop.
+  pop.addEventListener('mouseenter', () => { clearTimeout(timer); window.agent?.greetIgnoreMouse?.(false) })
+  pop.addEventListener('mouseleave', () => { clearTimeout(timer); window.agent?.greetIgnoreMouse?.(true); timer = setTimeout(close, 3000) })
   $('cx').onclick = close
   $('ds').onclick = close
   $('op').onclick = () => { window.agent?.openTracker?.(); close() }

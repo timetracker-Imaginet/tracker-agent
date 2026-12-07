@@ -60,6 +60,7 @@ async function greet(trigger = 'start') {
     icon: path.join(__dirname, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
   })
+  greetWin.setIgnoreMouseEvents(true, { forward: true }) // transparent area must not block clicks to the desktop behind it
   greetWin.loadFile('greet.html', { query })
   greetWin.once('ready-to-show', () => greetWin.showInactive()) // don't steal the keyboard from what the person is doing
   greetWin.on('closed', () => { greetWin = null })
@@ -371,6 +372,10 @@ function createWidget() {
   })
   widgetWin.setAlwaysOnTop(true, 'pop-up-menu') // above the gate and toasts ('floating'), so it can always be dragged
   widgetWin.setVisibleOnAllWorkspaces(true)
+  // The window is transparent but its whole rectangle would otherwise swallow every click meant for the
+  // desktop behind it. Ignore the mouse by default (still forwarding moves so hover works), and let the
+  // renderer grab clicks only while the pointer is over the visible pill/dot.
+  widgetWin.setIgnoreMouseEvents(true, { forward: true })
   widgetWin.loadFile('widget.html')
   widgetWin.on('session-end', onSessionEnd) // catch shutdown even when the main window is closed (destroyed)
   widgetWin.once('ready-to-show', () => widgetWin.showInactive())
@@ -759,6 +764,12 @@ app.whenReady().then(() => {
     saveWidgetState({ x, y: b.y })
   })
   ipcMain.on('widget-mode', (_e, mode) => { if (['dot', 'pill', 'exp'].includes(mode)) saveWidgetState({ mode }) })
+  ipcMain.on('widget-ignore-mouse', (_e, ignore) => {
+    if (widgetWin && !widgetWin.isDestroyed()) widgetWin.setIgnoreMouseEvents(!!ignore, { forward: true })
+  })
+  ipcMain.on('greet-ignore-mouse', (_e, ignore) => {
+    if (greetWin && !greetWin.isDestroyed()) greetWin.setIgnoreMouseEvents(!!ignore, { forward: true })
+  })
   ipcMain.handle('location-answer', (_e, allow) => {
     location.answer(allow)
     if (allow) shell.openExternal(location.settingsUrl())

@@ -155,6 +155,13 @@ $('min').onclick=e=>{e.stopPropagation();setMode('dot');};
 $('bktoggle').onclick=e=>{e.stopPropagation();bkOpen=!bkOpen;renderBreakdown();reportSize();};
 function setMode(m){mode=m;window.agent.widgetMode(m);paint();}
 
+// ---- click-through: the OS window ignores the mouse except while the pointer is over the visible widget ----
+// (forward:true keeps mousemove flowing, so these hover events still fire while the window is ignoring clicks)
+let overWidget=false;
+function setIgnore(ignore){ window.agent.widgetIgnoreMouse(ignore); }
+w.addEventListener('mouseenter',()=>{ overWidget=true; setIgnore(false); });
+w.addEventListener('mouseleave',()=>{ overWidget=false; if(!drag) setIgnore(true); }); // keep clicks while a drag is in flight
+
 // ---- drag the real window + click-to-cycle ----
 let drag=null,moved=false;
 $('shell').addEventListener('pointerdown',e=>{
@@ -172,6 +179,7 @@ $('shell').addEventListener('pointerup',e=>{
   if(!drag)return;drag=null;
   if(!moved){ setMode(mode==='dot'?'pill':mode==='pill'?'exp':'pill'); }
   else window.agent.widgetDragEnd();
+  if(!overWidget) setIgnore(true); // pointer slipped off the widget during the drag — let clicks through again
 });
 </script>
 </body>
