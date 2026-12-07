@@ -291,9 +291,7 @@ function tick() {
   const daySecs = (base.officeDayMinutes || 480) * 60 // same office day as attendance (server-provided)
   $('time').textContent = hms(secs)
   $('ring').style.strokeDashoffset = RING * (1 - Math.min(secs / daySecs, 1))
-  const leftSecs = Math.max(0, daySecs - secs)
-  if (leftSecs <= 0) $('left').innerHTML = '<b>Day complete.</b> Nice work.'
-  else $('left').textContent = ''
+  $('left').textContent = '' // no "day complete" / 8h-limit text — overtime beyond the office day is fine
 }
 
 // Time by project — the same split as the attendance page, from the project/ticket timers; the remainder of
@@ -373,7 +371,7 @@ const theme = () => { document.documentElement.dataset.theme = mq.matches ? 'lig
 mq.addEventListener('change', theme); theme()
 
 bridge.init().then(({ events, logFile, idleSeconds, version, state, claude, today: t }) => {
-  $('ai').hidden = !claude
+  $('ai').hidden = true // "Claude Code active" indicator: hidden for now (not deleted)
   $('log').textContent = logFile
   $('ver').textContent = version || ''
   $('mDiag').hidden = $('mOut').hidden = !logFile // Diagnostics + Sign out: test build only
@@ -384,7 +382,7 @@ bridge.init().then(({ events, logFile, idleSeconds, version, state, claude, toda
   bridge.onEvent(add)
   bridge.onStatus(show)
   bridge.onToday(today)
-  bridge.onClaude(busy => { $('ai').hidden = !busy })
+  // bridge.onClaude(busy => { $('ai').hidden = !busy }) // "Claude Code active" indicator: hidden for now
 })
 
 function demoAgent() {
