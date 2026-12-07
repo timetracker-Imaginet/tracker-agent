@@ -746,6 +746,18 @@ app.whenReady().then(() => {
   // Floating widget: initial state, live drag of the OS window, content-driven sizing, remembered mode.
   ipcMain.handle('widget-init', () => { refreshToday(); return widgetState() })
   ipcMain.on('widget-resize', (_e, { w, h } = {}) => { if (w > 0 && h > 0) anchorWidget(Math.round(w), Math.round(h)) })
+  // Fit the gate window to its card height, keeping its bottom-right corner fixed. The window is transparent,
+  // so any part taller than the card would still capture clicks and block the portal's buttons behind it.
+  ipcMain.on('gate-resize', (_e, { h } = {}) => {
+    if (!gateWin || gateWin.isDestroyed() || !(h > 0)) return
+    const b = gateWin.getBounds()
+    const area = screen.getDisplayMatching(b).workArea
+    const H = Math.round(h)
+    const bottom = b.y + b.height
+    let y = bottom - H
+    y = Math.max(area.y, Math.min(y, area.y + area.height - H))
+    gateWin.setBounds({ x: b.x, y, width: b.width, height: H })
+  })
   ipcMain.on('widget-drag', (_e, { dx, dy } = {}) => {
     if (!widgetWin || widgetWin.isDestroyed()) return
     const b = widgetWin.getBounds()

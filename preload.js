@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('agent', {
   closeToast: () => ipcRenderer.invoke('close-toast'),
   gateProjects: () => ipcRenderer.invoke('gate-projects'),
   gateStart: (aid, pid) => ipcRenderer.invoke('gate-start', { aid, pid }),
+  // Shrink the gate window to exactly fit its card, so the transparent area never eats clicks meant for the portal behind it.
+  gateResize: h => ipcRenderer.send('gate-resize', { h }),
   winMin: () => ipcRenderer.invoke('win-min'),
   winClose: () => ipcRenderer.invoke('win-close'),
   signOut: () => ipcRenderer.invoke('sign-out'),
