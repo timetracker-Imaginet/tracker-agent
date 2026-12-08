@@ -53,7 +53,6 @@ img{-webkit-user-drag:none;user-drag:none}
 .noproject .shell{border-color:rgba(251,146,60,.55);box-shadow:none}
 .noproject .mark::after{animation:pulse 1.1s ease-in-out infinite}
 @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(251,146,60,.7)}50%{box-shadow:0 0 0 7px transparent}}
-.noproject .t{display:none}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -88,8 +87,9 @@ const COLORS=['#8C5FB1','#60A5FA','#34D399','#FBBF24','#F472B6'];
 const hm=s=>{const m=Math.round(s/60);return m>=60?`${m/60|0}h ${String(m%60).padStart(2,'0')}m`:`${m}m`;};
 
 function liveSecs(){
-  // Tick forward only while actively working; otherwise hold the last server figure.
-  return st==='working' ? base + Math.floor((Date.now()-baseAt)/1000) : base;
+  // Total working hours tick while at the desk — with or without a task running
+  // (stopping a task/ticket must not stop the day's total). Idle/break/offline hold.
+  return (st==='working'||st==='noproject') ?base + Math.floor((Date.now()-baseAt)/1000) : base;
 }
 // Time on the current project today ticks while on a project; held otherwise.
 function liveProjectSecs(){ return (st==='working'&&project) ? pbase + Math.floor((Date.now()-pbaseAt)/1000) : pbase; }
