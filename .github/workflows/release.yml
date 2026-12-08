@@ -39,6 +39,13 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # macOS only: Electron 44+ needs macOS 13+, Electron 33+ needs 10.15+.
+      # Electron 32 keeps the agent running on older Macs (Catalina 10.15 and up,
+      # e.g. 2015 MacBooks stuck on Monterey 12). Windows stays on Electron 45.
+      - name: Use older Electron for macOS (supports macOS 10.15+)
+        if: runner.os == 'macOS'
+        run: npm install --no-save electron@32
+
       - name: Build and publish installer
         env:
           # PAT with write access to the releases repo (added as a repo secret).
