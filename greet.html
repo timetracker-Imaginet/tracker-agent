@@ -89,7 +89,7 @@
   const h = new Date().getHours()
   const hello = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
   const who = name ? `, ${esc(name)}` : ''
-  const end = new Date(at.getTime() + 9 * 3600 * 1000)
+  // No "day ends" time: the office day is not a fixed 8h/9h limit, so the popup never shows one.
 
   if (mode === 'back') {
     $('h').innerHTML = `Welcome back${who}`
@@ -106,7 +106,7 @@
   } else {
     $('h').innerHTML = `${hello}${who}`
     $('ln').innerHTML = `You’re checked in at <b>${fmt(at)}</b>`
-    $('mt').innerHTML = (place ? `<span class="chip">📍 ${esc(place)}</span>` : '') + `<span class="chip">Day ends about <b>${fmt(end)}</b></span>`
+    $('mt').innerHTML = (place ? `<span class="chip">📍 ${esc(place)}</span>` : '') + ''
     $('nt').textContent = 'Tracking has started.'
   }
 

@@ -94,4 +94,4 @@ function start({ enqueue, ask, dataDir, officeWifi }) {
 const answer = allow => savePrefs(allow ? { declined: false } : { declined: true })
 const settingsUrl = () => (process.platform === 'darwin' ? 'x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices' : 'ms-settings:privacy-location')
 
-module.exports = { start, answer, settingsUrl, _test: { wifiName, exactPlace } }
+module.exports = { start, answer, settingsUrl, wifiName, _test: { wifiName, exactPlace } }

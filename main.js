@@ -50,7 +50,14 @@ async function greet(trigger = 'start') {
 
   const t = await sync.today() // null when the server can't be reached
   const mode = !t ? 'off' : firstToday ? 'first' : 'back'
-  const query = { mode, name: device.user?.name || '', at: t?.firstIn || new Date().toISOString(), place: t?.place || '', worked: String(t?.workMinutes || 0) }
+  // The server may not have this PC's Wi-Fi yet (the first location read comes later), so check it here:
+  // on an office Wi-Fi the place is the office, whatever the server guessed from the internet address.
+  let place = t?.place || ''
+  try {
+    const wifi = (await location.wifiName() || '').toLowerCase()
+    if (wifi && (await sync.officeWifi()).includes(wifi)) place = /office/i.test(place) ? place : 'Office'
+  } catch { /* keep the server's place */ }
+  const query = { mode, name: device.user?.name || '', at: t?.firstIn || new Date().toISOString(), place, worked: String(t?.workMinutes || 0) }
 
   const W = 384, H = 252, area = screen.getPrimaryDisplay().workArea
   greetWin = new BrowserWindow({
