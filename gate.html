@@ -43,7 +43,8 @@ p{color:var(--f2);font-size:12px;line-height:1.5;margin:0 auto 13px}p b{color:va
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
-<style>button,a,input,select,textarea,[role=button],.no-drag{-webkit-app-region:no-drag;cursor:pointer}</style>
+<style>/* !important: .btn/.proj/.link use all:unset, which would otherwise reset this and make the buttons drag the card instead of clicking */
+button,a,input,select,textarea,[role=button],.no-drag{-webkit-app-region:no-drag!important;cursor:pointer}</style>
 <body>
 <div class="card">
   <img class="logo" src="assets/logo.png" alt="ImagiNET Ventures">
@@ -60,7 +61,7 @@ p{color:var(--f2);font-size:12px;line-height:1.5;margin:0 auto 13px}p b{color:va
   const $ = id => document.getElementById(id)
   const q = new URLSearchParams(location.search), at = q.get('at')
   if (at) { const t = new Date(at); if (!isNaN(t)) $('msg').innerHTML =
-    `You’re checked in at <b>${t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</b>, but no timer is running. <b>Your time isn’t counted</b> until you start one.` }
+    `You’re checked in at <b>${t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })}</b>, but no timer is running. <b>Your time isn’t counted</b> until you start one.` }
 
   const PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>'
   $('portal').onclick = () => window.agent.openPortal()

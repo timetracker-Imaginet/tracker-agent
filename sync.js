@@ -6,10 +6,10 @@ const path = require('path')
 const os = require('os')
 
 // Server address: TRACKER_API (for testing) or agent-config.json, which is built into the installer.
-const cfg = (() => { try { return require('./agent-config.json') } catch { return {} } })()
-const API = (process.env.TRACKER_API || cfg.api || 'http://localhost:4000').replace(/\/$/, '')
+const cfg = require('./config') // agent-config.json, live/local block
+const API = cfg.api
 // The staff portal (web) address: the "start your project" gate and widget open its work-allotment page.
-const PORTAL = (process.env.TRACKER_PORTAL || cfg.portal || 'http://localhost:5180').replace(/\/$/, '')
+const PORTAL = cfg.portal
 const VERSION = app.getVersion()
 const file = name => path.join(app.getPath('userData'), name)
 

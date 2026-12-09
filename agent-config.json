@@ -1,4 +1,39 @@
 {
-  "api": "https://time-tracker-web-staging.vercel.app",
-  "portal": "https://time-tracker-web-staging.vercel.app"
+  "use": "live",
+
+  "live": {
+    "api": "https://time-tracker-web-staging.vercel.app",
+    "portal": "https://time-tracker-web-staging.vercel.app",
+    "idleMinutes": 10,
+    "breakAskMinutes": 15,
+    "projectGateGraceMinutes": 5,
+    "projectCheckSeconds": 20,
+    "projectReminderMinutes": 60,
+    "officeStartHour": 9,
+    "officeEndHour": 19,
+    "updateCheckHours": 6,
+    "heartbeatSeconds": 60,
+    "sendSeconds": 30,
+    "greetEveryTime": false,
+    "projectGateAlways": false,
+    "updateEveryStart": false
+  },
+
+  "local": {
+    "api": "http://localhost:4001",
+    "portal": "http://localhost:5181",
+    "idleMinutes": 1,
+    "breakAskMinutes": 1,
+    "projectGateGraceMinutes": 1,
+    "projectCheckSeconds": 20,
+    "projectReminderMinutes": 5,
+    "officeStartHour": 9,
+    "officeEndHour": 19,
+    "updateCheckHours": 6,
+    "heartbeatSeconds": 60,
+    "sendSeconds": 30,
+    "greetEveryTime": true,
+    "projectGateAlways": false,
+    "updateEveryStart": false
+  }
 }

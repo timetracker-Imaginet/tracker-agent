@@ -78,30 +78,29 @@ const HIDDEN = process.argv.includes('--hidden')
 // Run by the uninstaller (not on updates): report the removal to the server, then exit.
 const UNINSTALLING = process.argv.includes('--uninstalling')
 
-// TESTING ONLY: agent-config.json "test" can shorten the timings in an installed build
-// (e.g. { "idleSeconds": 60, "breakAskSeconds": 60 }). Remove the "test" block before any staff rollout.
-const TEST = (() => { try { return require('./agent-config.json').test || {} } catch { return {} } })()
+// Every setting (server, idle time-out, break question, project gate, office hours…) lives in
+// agent-config.json, read through config.js: "use": "live" or "local" picks the block.
+const CFG = require('./config')
+const TEST = { greetEveryTime: CFG.greetEveryTime, gateAlways: CFG.projectGateAlways, updateEveryStart: CFG.updateEveryStart }
 
 // Idle grace in seconds: no activity for this long = idle, counted from when activity stopped.
-// 10 minutes for real use; IDLE_SECONDS=60 or the test config makes testing quicker.
-const IDLE_SECONDS = Number(process.env.IDLE_SECONDS) || Number(TEST.idleSeconds) || 600
+const IDLE_SECONDS = Number(process.env.IDLE_SECONDS) || CFG.idleMinutes * 60
 const IDLE_CHECK_MS = 10 * 1000
-const HEARTBEAT_MS = 60 * 1000
-const SEND_MS = 30 * 1000
+const HEARTBEAT_MS = CFG.heartbeatSeconds * 1000
+const SEND_MS = CFG.sendSeconds * 1000
 // Breaks of at least this long (idle, locked, sleep or PC off) must be explained when the person is back:
-// a full-screen question they cannot skip or close. Shorter breaks are only recorded. BREAK_ASK_SECONDS to test quicker.
-const BREAK_ASK_SECONDS = Number(process.env.BREAK_ASK_SECONDS) || Number(TEST.breakAskSeconds) || 15 * 60
+// a full-screen question they cannot skip or close. Shorter breaks are only recorded.
+const BREAK_ASK_SECONDS = Number(process.env.BREAK_ASK_SECONDS) || CFG.breakAskMinutes * 60
 const REASONS = ['lunch', 'tea', 'personal', 'meeting', 'client_call', 'training', 'work_away', 'pc_issue', 'other']
 
 // "Start your project" enforcement: no one works without a project/ticket timer running.
 // Checked every ACTIVE_WORK_MS. The compulsory gate only appears after GATE_GRACE (a short grace, so moving
 // between tasks doesn't nag), and only during office hours. The widget warns immediately, without the grace.
-const ACTIVE_WORK_MS = Number(TEST.activeWorkSeconds) * 1000 || 20 * 1000
-const GATE_GRACE_MS = Number(process.env.GATE_GRACE_SECONDS) * 1000 || Number(TEST.gateGraceSeconds) * 1000 || 5 * 60 * 1000
-const OFFICE_START = 9, OFFICE_END = 19 // 9:00–19:00; TEST.gateAlways ignores the clock
-// Every this many seconds on the SAME project/ticket, a small toast asks if they're still on it (in case they
-// forgot to switch). 1 hour for real use; TEST.projectNudgeSeconds shortens it.
-const PROJECT_NUDGE_SECS = Number(TEST.projectNudgeSeconds) || 3600
+const ACTIVE_WORK_MS = CFG.projectCheckSeconds * 1000
+const GATE_GRACE_MS = Number(process.env.GATE_GRACE_SECONDS) * 1000 || CFG.projectGateGraceMinutes * 60 * 1000
+const OFFICE_START = CFG.officeStartHour, OFFICE_END = CFG.officeEndHour // projectGateAlways ignores the clock
+// After this long on the SAME project/ticket, a small toast asks if they're still on it.
+const PROJECT_NUDGE_SECS = CFG.projectReminderMinutes * 60
 
 // Only one agent per computer. The restart task starts a copy every 5 minutes "just in case": that copy must
 // stop IMMEDIATELY. app.quit() is not enough (it still runs the start-up code below and writes to the same files),
@@ -602,7 +601,7 @@ function initAutoUpdate() {
   autoUpdater.on('error', () => { /* passing error: retried on the next check */ })
   const check = () => { try { autoUpdater.checkForUpdates() } catch { /* retried next interval */ } }
   check()
-  setInterval(check, 6 * 60 * 60 * 1000) // every 6 hours
+  setInterval(check, CFG.updateCheckHours * 60 * 60 * 1000)
   if (TEST.updateEveryStart) setTimeout(check, 60 * 1000)
 }
 

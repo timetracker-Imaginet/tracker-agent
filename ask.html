@@ -68,7 +68,7 @@
   const isMain = new URLSearchParams(location.search).get('main') === '1'
   let q = null, pick = null
 
-  const t = s => new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  const t = s => new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })
   async function load() {
     q = await window.agent.askInfo()
     if (!q) return
