@@ -5,7 +5,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:">
 <link rel="stylesheet" href="assets/fonts.css">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Start your project</title>
+<title>Start your task</title>
 <style>
 :root{--bg:#000;--s:#0D0A12;--s2:#181220;--ln:rgb(185 143 215 / .16);--f:#F5F0FA;--f2:#B8AFC7;--f3:#8F869E;--v:#A077C6;--vs:#D1ADE9;--warn:#FB923C;--ok:#34D399;--g:linear-gradient(100deg,#68428C,#8C5FB1);
   --display:'Outfit',system-ui,sans-serif;color-scheme:dark}
@@ -24,13 +24,17 @@ img{-webkit-user-drag:none}
 @keyframes pulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--warn) 70%,transparent)}50%{box-shadow:0 0 0 7px transparent}}
 h1{font:300 18px var(--display);margin-bottom:6px}
 p{color:var(--f2);font-size:12px;line-height:1.5;margin:0 auto 13px}p b{color:var(--f);font-weight:500}
-#list{display:flex;flex-direction:column;gap:7px;max-height:168px;overflow:auto;margin-bottom:4px}
+#list{display:flex;flex-direction:column;gap:7px;max-height:220px;overflow:auto;margin-bottom:4px}
 .proj{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:9px;width:100%;padding:11px 13px;border-radius:11px;border:1px solid var(--ln);background:var(--s2);color:var(--f);font-size:13px;cursor:pointer;transition:.15s}
 .proj:hover{border-color:var(--v);background:color-mix(in srgb,var(--v) 12%,var(--s2))}
 .proj .play{width:22px;height:22px;border-radius:50%;background:var(--g);display:grid;place-items:center;flex:none}
 .proj .play svg{width:11px;height:11px;fill:#fff}
 .proj .nm{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .proj .st{font-size:10px;color:var(--f3);text-transform:uppercase;letter-spacing:.1em}
+.grp{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--f3);text-align:left;margin:6px 2px 0}
+.notask{text-align:left;font-size:12px;color:var(--f2);padding:10px 13px;border-radius:11px;border:1px dashed var(--ln)}
+.notask b{color:var(--f);font-weight:500}
+.notask .link{margin-top:5px}
 .proj[disabled]{opacity:.55;cursor:default}
 .btn{all:unset;box-sizing:border-box;display:block;width:100%;text-align:center;background:var(--g);color:#fff;font-weight:500;padding:12px;border-radius:11px;cursor:pointer;box-shadow:0 8px 22px color-mix(in srgb,var(--v) 40%,transparent);transition:.18s}
 .btn:hover{transform:translateY(-1px)}
@@ -48,8 +52,8 @@ button,a,input,select,textarea,[role=button],.no-drag{-webkit-app-region:no-drag
 <body>
 <div class="card">
   <img class="logo" src="assets/logo.png" alt="ImagiNET Ventures">
-  <div class="badge"><s></s>No project started</div>
-  <h1 id="title">Start your project to begin</h1>
+  <div class="badge"><s></s>No task started</div>
+  <h1 id="title">Start a task to begin</h1>
   <p id="msg">You’re checked in, but no timer is running. <b>Your time isn’t counted</b> until you start one.</p>
   <div class="spin" id="spin"></div>
   <div id="list" hidden></div>
@@ -66,34 +70,46 @@ button,a,input,select,textarea,[role=button],.no-drag{-webkit-app-region:no-drag
   const PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>'
   $('portal').onclick = () => window.agent.openPortal()
 
-  async function start(aid, pid, btn) {
-    [...$('list').children].forEach(b => (b.disabled = true)); $('err').textContent = ''
+  const buttons = () => [...$('list').querySelectorAll('button')]
+  async function start(aid, pid, wid, btn) {
+    buttons().forEach(b => (b.disabled = true)); $('err').textContent = ''
     const nm = btn.querySelector('.nm').textContent
     btn.querySelector('.st').textContent = 'Starting…'
-    const r = await window.agent.gateStart(aid, pid)
+    const r = await window.agent.gateStart(aid, pid, wid)
     if (r && r.ok) { btn.querySelector('.st').textContent = 'Started'; $('title').textContent = `Starting ${nm}…` }
-    else { $('err').textContent = (r && r.error) || 'Could not start.'; [...$('list').children].forEach(b => (b.disabled = false)); btn.querySelector('.st').textContent = '' }
+    else { $('err').textContent = (r && r.error) || 'Could not start.'; buttons().forEach(b => (b.disabled = false)); btn.querySelector('.st').textContent = '' }
   }
 
+  // Time is kept per TASK (as in the portal). Each allotted project lists my open tasks; a project with no task
+  // for me yet says so and points to My Tasks, where the person adds their own.
   function render(projects) {
     $('spin').hidden = true
-    const startable = projects.filter(p => p.state !== 'running')
-    if (startable.length) {
-      $('msg').innerHTML = $('msg').innerHTML + ' Tap a project to start:'
-      $('list').hidden = false
-      for (const p of startable) {
+    if (!projects.length) {
+      $('msg').innerHTML = 'You have no project allotted today. <b>Request or pick one</b> in the portal, then start one of its tasks.'
+      $('portal').hidden = false
+      return
+    }
+    const anyTask = projects.some(p => p.tasks && p.tasks.some(t => t.state !== 'running'))
+    $('msg').innerHTML = $('msg').innerHTML + (anyTask ? ' Tap a task to start:' : '')
+    $('list').hidden = false
+    for (const p of projects) {
+      const g = document.createElement('div'); g.className = 'grp'; g.textContent = p.name; $('list').appendChild(g)
+      const tasks = (p.tasks || []).filter(t => t.state !== 'running')
+      if (!tasks.length) {
+        const n = document.createElement('div'); n.className = 'notask'
+        n.innerHTML = '<b>No tasks yet.</b> This project has no task for you. Add your own task in My Tasks, then start it.<br><button class="link">Add a task in My Tasks →</button>'
+        n.querySelector('button').onclick = () => window.agent.openPortal('/work-allotment')
+        $('list').appendChild(n); continue
+      }
+      for (const t of tasks) {
         const b = document.createElement('button'); b.className = 'proj'
-        b.innerHTML = `<span class="play">${PLAY}</span><span class="nm"></span><span class="st">${p.state === 'paused' ? 'Resume' : ''}</span>`
-        b.querySelector('.nm').textContent = p.name
-        b.onclick = () => start(p.aid, p.pid, b)
+        b.innerHTML = `<span class="play">${PLAY}</span><span class="nm"></span><span class="st">${t.state === 'paused' ? 'Resume' : ''}</span>`
+        b.querySelector('.nm').textContent = t.name
+        b.onclick = () => start(p.aid, p.pid, t.wid, b)
         $('list').appendChild(b)
       }
-      $('portal').hidden = false
-    } else {
-      // Nothing allotted today → send them to the portal to pick or request one.
-      $('msg').innerHTML = 'You have no project allotted today. <b>Request or pick one</b> in the portal, then start its timer.'
-      $('portal').hidden = false
     }
+    $('portal').hidden = false
   }
 
   window.agent.gateProjects().then(d => render((d && d.projects) || [])).catch(() => render([]))

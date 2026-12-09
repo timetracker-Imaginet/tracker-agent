@@ -748,8 +748,8 @@ app.whenReady().then(() => {
   ipcMain.handle('close-toast', () => { if (toastWin && !toastWin.isDestroyed()) toastWin.destroy() })
   // Gate one-tap start: list today's allotted projects, and start one without leaving the agent.
   ipcMain.handle('gate-projects', () => sync.myProjects())
-  ipcMain.handle('gate-start', async (_e, { aid, pid } = {}) => {
-    try { const state = await sync.startProject(aid, pid); await refreshActiveWork(); return { ok: true, state } }
+  ipcMain.handle('gate-start', async (_e, { aid, pid, wid } = {}) => {
+    try { const state = await sync.startProject(aid, pid, wid); await refreshActiveWork(); return { ok: true, state } }
     catch (e) { return { ok: false, error: e.status ? e.message : 'Could not start the timer.' } }
   })
 

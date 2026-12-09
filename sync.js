@@ -120,10 +120,10 @@ async function myProjects() {
   if (!device) return { projects: [] }
   try { return await call('GET', '/api/agent/my-projects', null, device.token) } catch { return { projects: [] } }
 }
-async function startProject(aid, pid) {
+async function startProject(aid, pid, wid) {
   const device = loadDevice()
   if (!device) throw new Error('Not signed in.')
-  return call('POST', '/api/agent/start-project', { aid, pid }, device.token)
+  return call('POST', '/api/agent/start-project', { aid, pid, wid }, device.token)
 }
 
 // The admin's list of unproductive sites/apps for this person.
