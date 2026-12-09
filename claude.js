@@ -12,6 +12,7 @@ const WINDOW_MS = 2 * 60 * 1000
 
 let lastChange = 0
 let watcher = null
+let lastScan = 0
 
 function newestChange() {
   // Fallback scan (used at start and if watching is not possible): newest .jsonl modification time.
@@ -39,7 +40,8 @@ function start() {
 
 // Time Claude was last seen working (ms), or 0.
 function lastActive() {
-  if (!watcher) lastChange = Math.max(lastChange, newestChange()) // no live watch: scan instead
+  // No live watch: scan instead, but at most once a minute (the full folder walk is the costly part).
+  if (!watcher && Date.now() - lastScan > 60 * 1000) { lastScan = Date.now(); lastChange = Math.max(lastChange, newestChange()) }
   return lastChange
 }
 

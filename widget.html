@@ -145,6 +145,7 @@ window.agent.widgetInit().then(apply);
 
 // one-second repaint of the clocks (total + current project + the running breakdown row)
 setInterval(()=>{
+  if(document.hidden)return; // widget hidden: skip the repaint
   $('t').textContent=fmt(liveSecs());
   if(st==='working'&&project){ $('ptime').textContent=fmt(liveProjectSecs()); if(bkOpen&&!$('bk').hidden)renderBreakdown(); }
 },1000);

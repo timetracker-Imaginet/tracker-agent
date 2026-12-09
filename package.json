@@ -53,7 +53,13 @@
     ],
     "win": {
       "target": "nsis",
-      "icon": "assets/icon.ico"
+      "icon": "assets/icon.ico",
+      "extraResources": [
+        {
+          "from": "native/ttwatch.exe",
+          "to": "native/ttwatch.exe"
+        }
+      ]
     },
     "nsis": {
       "oneClick": true,

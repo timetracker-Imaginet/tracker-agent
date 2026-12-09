@@ -308,7 +308,8 @@ function renderProjects() {
     + `<div class="pbar">${rows.map(r => `<i style="width:${r.minutes / total * 100}%;background:${r.color}"></i>`).join('')}</div>`
     + `<div class="prows">${rows.map(r => `<div class="prow"><s style="background:${r.color}"></s><span class="pn${r.mut ? ' mut' : ''}">${esc(r.name)}</span><b>${hm(r.minutes)}</b></div>`).join('')}</div>`
 }
-setInterval(tick, 1000)
+setInterval(() => { if (!document.hidden) tick() }, 1000) // no repaint while the window is hidden in the tray
+document.addEventListener('visibilitychange', () => { if (!document.hidden) tick() })
 
 // Continuous timeline from the start of the office day to now (or the day's end), coloured by what happened.
 function drawTimeline(pieces) {

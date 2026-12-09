@@ -1,6 +1,6 @@
 // Watches which program is in front (and its window title) and which programs are running,
 // using only what Windows / macOS already have (no extra installs, no native add-ons).
-//   Windows: one long-running PowerShell that asks Windows for the foreground window every 3 s.
+//   Windows: a tiny compiled helper (native/ttwatch.exe) asks for the foreground window every 3 s (PowerShell fallback).
 //   macOS:   osascript (needs the one-time "Accessibility" permission for window titles).
 // Only the program name and title are kept in memory; nothing is sent unless it matches a rule.
 const { spawn, execFile } = require('child_process')
@@ -43,13 +43,33 @@ function onLine(line) {
   } catch { /* partial line */ }
 }
 
+// Small compiled helper (native/ttwatch.cs, shipped inside the installer) — far lighter than a PowerShell loop.
+function helperPath() {
+  const fs = require('fs'), path = require('path')
+  const spots = [path.join(process.resourcesPath || '', 'native', 'ttwatch.exe'), path.join(__dirname, 'native', 'ttwatch.exe')]
+  return spots.find(p => { try { return fs.statSync(p).isFile() } catch { return false } })
+}
+
+function hook(c) {
+  let buf = ''
+  c.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { onLine(buf.slice(0, i).trim()); buf = buf.slice(i + 1) } })
+  c.on('exit', () => { child = null; setTimeout(start, 10000) }) // comes back if it stops
+}
+
 function startWindows() {
+  const exe = helperPath()
+  if (exe && !startWindows.helperFailed) {
+    const started = Date.now()
+    child = spawn(exe, [], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }) // exits by itself when we close stdin
+    child.on('error', () => { startWindows.helperFailed = true })
+    child.on('exit', () => { if (Date.now() - started < 5000) startWindows.helperFailed = true }) // blocked/crashing: PowerShell next time
+    hook(child)
+    return
+  }
   const encoded = Buffer.from(WIN_SCRIPT, 'utf16le').toString('base64') // passed whole, so the multi-line block is read correctly
   child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded],
     { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
-  let buf = ''
-  child.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { onLine(buf.slice(0, i).trim()); buf = buf.slice(i + 1) } })
-  child.on('exit', () => { child = null; setTimeout(start, 10000) }) // comes back if it stops
+  hook(child)
 }
 
 function startMac() {
@@ -73,7 +93,7 @@ function start() {
   else if (process.platform === 'darwin') { if (!start.mac) { start.mac = true; startMac() } }
 }
 
-function stop() { if (child) { child.removeAllListeners('exit'); child.kill() } }
+function stop() { if (child) { child.removeAllListeners('exit'); try { child.stdin && child.stdin.end() } catch {} child.kill() } }
 
 const BROWSERS = { chrome: 'chrome', msedge: 'edge', 'microsoft edge': 'edge', 'google chrome': 'chrome',
   firefox: 'other', brave: 'other', opera: 'other', safari: 'other', arc: 'other', vivaldi: 'other' }
