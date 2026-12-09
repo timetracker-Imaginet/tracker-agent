@@ -62,6 +62,7 @@ svg.i{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 .hero .in{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .time{font:200 36px var(--mono);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 .hero .micro{margin-top:4px}
+.hero .cin{margin-top:7px;font-size:11px;color:var(--f2)}.hero .cin b{color:var(--f);font-weight:500}
 #ring{color:var(--c,var(--ok));transition:stroke-dashoffset 1.2s cubic-bezier(.2,.8,.2,1),color .3s;filter:drop-shadow(0 0 5px color-mix(in srgb,var(--v) 60%,transparent))}
 .left{text-align:center;color:var(--f2);margin-top:10px;font-size:12px}.left b{color:var(--f);font-weight:500}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);margin-top:16px;border-top:1px solid var(--ln);border-bottom:1px solid var(--ln);padding:11px 0}
@@ -132,7 +133,7 @@ svg.i{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stro
       <circle cx="95" cy="95" r="87" fill="none" stroke="var(--s2)" stroke-width="5"/>
       <circle id="ring" cx="95" cy="95" r="87" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-dasharray="546.6" stroke-dashoffset="546.6"/>
     </svg>
-    <div class="in"><div class="time" id="time">00:00:00</div><div class="micro">Worked today</div></div>
+    <div class="in"><div class="time" id="time">00:00:00</div><div class="micro">Worked today</div><div class="cin" id="cin" hidden></div></div>
   </div>
   <p class="left" id="left"></p>
 
@@ -271,6 +272,9 @@ function setState(kind) {
 function today(t) {
   if (!t) return
   base = { ...t, readAt: Date.now() }
+  { const ci = t.firstIn ? new Date(t.firstIn) : null // first check-in today
+    $('cin').hidden = !ci || isNaN(ci)
+    if (ci && !isNaN(ci)) $('cin').innerHTML = `Checked in <b>${ci.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}</b>` }
   $('desk').textContent = hm(t.deskWorkMinutes); $('brk').textContent = hm(t.breakMinutes); $('idl').textContent = hm(t.idleMinutes)
   for (const [id, m] of [['brk', t.breakMinutes], ['idl', t.idleMinutes], ['desk', t.deskWorkMinutes]]) $(id).parentElement.classList.toggle('z', !m)
   setState(t.status)
