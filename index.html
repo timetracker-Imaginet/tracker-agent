@@ -83,6 +83,10 @@ svg.i{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 .foot{margin-top:auto;padding-top:12px;display:flex;align-items:center;justify-content:space-between;font-size:11px}
 .foot .ok{color:var(--ok)}.foot .warn{color:var(--idle)}
 .fb{position:relative}
+.fb{display:flex;align-items:center;gap:8px}
+.cob{all:unset;cursor:pointer;height:32px;padding:0 13px;display:inline-flex;align-items:center;border-radius:10px;border:1px solid var(--ln);color:var(--f2);font-size:12px;font-weight:500;transition:.15s}
+.cob:hover{background:var(--s2);color:var(--f)}.cob.in{background:var(--g, #8C5FB1);color:#fff;border-color:transparent}.cob[disabled]{opacity:.55;cursor:default}
+.cob.sure{border-color:var(--idle);color:var(--idle)}
 .gb{all:unset;cursor:pointer;height:32px;width:32px;display:inline-flex;align-items:center;justify-content:center;border-radius:10px;border:1px solid var(--ln);color:var(--f2);font-size:14px;transition:.15s}.gb:hover{background:var(--s2);color:var(--f)}
 .menu{position:absolute;right:0;bottom:40px;background:var(--s);border:1px solid var(--ln);border-radius:12px;padding:5px;min-width:180px;box-shadow:0 14px 40px rgba(0,0,0,.35);opacity:0;transform:translateY(6px);pointer-events:none;transition:.18s;z-index:6}
 .menu.on{opacity:1;transform:none;pointer-events:auto}
@@ -135,7 +139,7 @@ svg.i{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stro
     </svg>
     <div class="in"><div class="time" id="time">00:00:00</div><div class="micro">Worked today</div><div class="cin" id="cin" hidden></div></div>
   </div>
-  <p class="left" id="left"></p>
+  <p class="left" id="left"></p><p class="left" id="ckmsg"></p>
 
   <div class="stats">
     <div style="--c:var(--ok)"><span class="micro"><s></s>At desk</span><b id="desk">0h 00m</b></div>
@@ -152,6 +156,7 @@ svg.i{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stro
   <div class="foot">
     <span id="sync">Connecting…</span>
     <div class="fb">
+      <button class="cob" id="cob" hidden></button>
       <button class="gb" id="more" aria-label="More">⋯</button>
       <div class="menu" id="menu">
         <a id="mWhat">What's tracked</a>
@@ -272,9 +277,10 @@ function setState(kind) {
 function today(t) {
   if (!t) return
   base = { ...t, readAt: Date.now() }
+  checkView(t)
   { const ci = t.firstIn ? new Date(t.firstIn) : null // first check-in today
-    $('cin').hidden = !ci || isNaN(ci)
-    if (ci && !isNaN(ci)) $('cin').innerHTML = `Checked in <b>${ci.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}</b>` }
+    $('cin').hidden = (!ci || isNaN(ci)) && !ck.out
+    if (ci && !isNaN(ci) && !ck.out) $('cin').innerHTML = `Checked in <b>${ci.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}</b>` }
   $('desk').textContent = hm(t.deskWorkMinutes); $('brk').textContent = hm(t.breakMinutes); $('idl').textContent = hm(t.idleMinutes)
   for (const [id, m] of [['brk', t.breakMinutes], ['idl', t.idleMinutes], ['desk', t.deskWorkMinutes]]) $(id).parentElement.classList.toggle('z', !m)
   setState(t.status)
@@ -366,6 +372,34 @@ function add(e) {
 }
 
 // ---- menu + drawers ----
+// ---- Check out / check in again (same rules as the web and phone: check-out stops timers, submits saved EODs) ----
+let ck = { out: null, started: false }, undoUntil = 0, sureTimer = null
+const hhmm = d => new Date(d).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })
+function checkView(t) {
+  ck = { out: t.checkin?.out || null, started: !!(t.firstIn || t.checkin?.in) }
+  const b = $('cob'); b.hidden = !ck.started && !ck.out; b.classList.remove('sure'); b.disabled = false
+  if (ck.out && Date.now() < undoUntil) { b.className = 'cob'; b.textContent = 'Undo check-out'; b.dataset.do = 'undo' }
+  else if (ck.out) { b.className = 'cob in'; b.textContent = 'Check in again'; b.dataset.do = 'in' }
+  else { b.className = 'cob'; b.textContent = 'Check out'; b.dataset.do = 'out' }
+  if (ck.out) $('cin').hidden = false, $('cin').innerHTML = `Checked out <b>${hhmm(ck.out)}</b>`
+}
+$('cob').onclick = async e => {
+  e.stopPropagation(); const b = $('cob'), act = b.dataset.do
+  // Check-out needs a second click (it stops timers and submits saved EODs).
+  if (act === 'out' && !b.classList.contains('sure')) {
+    b.classList.add('sure'); b.textContent = 'Click again to check out'
+    clearTimeout(sureTimer); sureTimer = setTimeout(() => { b.classList.remove('sure'); b.textContent = 'Check out' }, 4000); return
+  }
+  clearTimeout(sureTimer); b.disabled = true
+  const r = await window.agent.checkin(act)
+  b.disabled = false
+  if (!r || !r.ok) { $('ckmsg').textContent = (r && r.error) || 'Could not do that.'; return }
+  if (act === 'out') {
+    undoUntil = Date.now() + 2 * 60 * 1000; setTimeout(() => base && checkView(base), 2 * 60 * 1000 + 500)
+    $('ckmsg').textContent = `Checked out.${r.stoppedTimers ? ' Timers stopped.' : ''}${r.eodsSubmitted ? ` ${r.eodsSubmitted} saved EOD${r.eodsSubmitted > 1 ? 's' : ''} submitted.` : ''}`
+  } else { undoUntil = 0; $('ckmsg').textContent = act === 'in' ? 'Checked in again. Your hours count from now.' : 'Check-out undone.' }
+}
+
 $('more').onclick = e => { e.stopPropagation(); $('menu').classList.toggle('on') }
 document.addEventListener('click', () => $('menu').classList.remove('on'))
 $('mWhat').onclick = () => $('wdrawer').classList.add('on')

@@ -334,6 +334,15 @@ function deskStatus() {
 }
 
 // The whole state the widget renders.
+// EOD reminder on the widget, from 1 PM (half the day): nothing written yet → 'none'; written but only
+// saved → 'saved'. Cleared once submitted. Overtime people keep seeing it until they submit.
+const EOD_REMIND_HOUR = 13
+function eodReminder() {
+  const e = aw && aw.eod
+  if (!e || new Date().getHours() < EOD_REMIND_HOUR || e.submitted > 0 && !e.saved) return null
+  if (e.saved > 0) return 'saved'
+  return e.submitted > 0 ? null : 'none'
+}
 function widgetState() {
   let s = deskStatus()
   const aiBusy = claude.isWorking()
@@ -355,6 +364,7 @@ function widgetState() {
     kind: aw && aw.working ? aw.kind : null,                 // 'task' / 'project' can be paused here; tickets in the portal
     paused: aw && !aw.working ? (aw.paused || null) : null,  // last paused task today → "Resume" on the widget
     breakdown: (aw && aw.today) || [],
+    eod: eodReminder(),                                       // 'none' / 'saved' from 1 PM, else null
     mode: loadWidgetState().mode || 'dot',
     signedIn: !!sync.loadDevice(),
   }
@@ -534,7 +544,8 @@ function showProjectToast(name, secs) {
 function evaluateGate() {
   const working = deskStatus() === 'working'
   const noProject = !!aw && aw.working === false // only when we positively know there's no timer
-  if (sync.loadDevice() && working && inOfficeHours() && noProject) {
+  const checkedOut = !!todayData?.checkin?.out // checked out on purpose: don't push them to start a task
+  if (sync.loadDevice() && working && inOfficeHours() && noProject && !checkedOut) {
     if (!noProjectSince) noProjectSince = Date.now()
     if (Date.now() - noProjectSince >= GATE_GRACE_MS) showGate()
   } else {
@@ -750,6 +761,11 @@ app.whenReady().then(() => {
   ipcMain.handle('close-toast', () => { if (toastWin && !toastWin.isDestroyed()) toastWin.destroy() })
   // Gate one-tap start: list today's allotted projects, and start one without leaving the agent.
   // Widget pause / resume of the current task.
+  // Check out / check in again / undo from the agent window.
+  ipcMain.handle('checkin', async (_e, kind) => {
+    try { const r = await sync.checkin(kind); await refreshToday(true); await refreshActiveWork(); return { ok: true, ...r } }
+    catch (e) { return { ok: false, error: e.status ? e.message : 'Could not reach the tracker. Try again.' } }
+  })
   ipcMain.handle('widget-pause', async () => {
     try { await sync.pauseWork(); await refreshActiveWork(); return { ok: true } }
     catch (e) { return { ok: false, error: e.status ? e.message : 'Could not pause.' } }
