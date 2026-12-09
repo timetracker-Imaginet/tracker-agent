@@ -352,6 +352,8 @@ function widgetState() {
     sub: subs[s],
     project: aw && aw.working ? aw.name : null,
     projectSeconds: aw && aw.working ? (aw.projectSeconds || 0) : 0,
+    kind: aw && aw.working ? aw.kind : null,                 // 'task' / 'project' can be paused here; tickets in the portal
+    paused: aw && !aw.working ? (aw.paused || null) : null,  // last paused task today → "Resume" on the widget
     breakdown: (aw && aw.today) || [],
     mode: loadWidgetState().mode || 'dot',
     signedIn: !!sync.loadDevice(),
@@ -747,6 +749,17 @@ app.whenReady().then(() => {
   })
   ipcMain.handle('close-toast', () => { if (toastWin && !toastWin.isDestroyed()) toastWin.destroy() })
   // Gate one-tap start: list today's allotted projects, and start one without leaving the agent.
+  // Widget pause / resume of the current task.
+  ipcMain.handle('widget-pause', async () => {
+    try { await sync.pauseWork(); await refreshActiveWork(); return { ok: true } }
+    catch (e) { return { ok: false, error: e.status ? e.message : 'Could not pause.' } }
+  })
+  ipcMain.handle('widget-resume', async () => {
+    const p = aw && aw.paused
+    if (!p) return { ok: false, error: 'Nothing to resume.' }
+    try { await sync.startProject(p.aid, p.pid, p.wid); await refreshActiveWork(); return { ok: true } }
+    catch (e) { return { ok: false, error: e.status ? e.message : 'Could not resume.' } }
+  })
   ipcMain.handle('gate-projects', () => sync.myProjects())
   ipcMain.handle('gate-start', async (_e, { aid, pid, wid } = {}) => {
     try { const state = await sync.startProject(aid, pid, wid); await refreshActiveWork(); return { ok: true, state } }

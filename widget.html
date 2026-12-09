@@ -37,6 +37,12 @@ img{-webkit-user-drag:none;user-drag:none}
 .onrow{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--t1);background:rgba(160,119,198,.16);border:1px solid var(--line);border-radius:9px;padding:7px 10px;margin-bottom:8px}
 .onrow s{width:7px;height:7px;border-radius:50%;background:var(--c);flex:none}
 .onrow .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.onrow .pp{all:unset;cursor:pointer;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;flex:none;background:rgba(255,255,255,.08);border:1px solid var(--line)}
+.onrow .pp:hover{background:rgba(160,119,198,.35)}
+.onrow .pp svg{width:10px;height:10px;fill:currentColor}
+.onrow .pp[disabled]{opacity:.5;cursor:default}
+.onrow.paused{background:rgba(251,146,60,.12);border-color:rgba(251,146,60,.45)}
+.onrow.paused s{background:#FB923C}
 .onrow .ptime{font:300 13px 'JetBrains Mono';font-variant-numeric:tabular-nums;color:var(--t1);flex:none}
 /* today-by-project breakdown */
 .bk{margin-bottom:10px}
@@ -65,7 +71,7 @@ img{-webkit-user-drag:none;user-drag:none}
         <span class="lbl" id="lbl">Working</span>
       </div>
       <div class="more"><div class="sub" id="sub">You&rsquo;re being tracked</div>
-        <div class="onrow" id="onrow" hidden><s></s><span class="nm" id="onname"></span><span class="ptime" id="ptime"></span></div>
+        <div class="onrow" id="onrow" hidden><s></s><span class="nm" id="onname"></span><span class="ptime" id="ptime"></span><button class="pp" id="pp" title="Pause task" hidden></button></div>
         <div class="bk" id="bk" hidden><button class="bktoggle" id="bktoggle">Today by project</button><div class="bklist" id="bklist"></div></div>
         <div class="btns" id="btns"><button class="p" id="open">Open tracker</button><button id="min">Minimize</button><button class="cta" id="cta" hidden>Start a project &rarr;</button></div></div>
     </div>
@@ -80,7 +86,9 @@ const S={
   break:{c:'#64748B',l:'On a break'},
   offline:{c:'#FB7185',l:'Offline'},
 };
-let st='working',mode='dot',secs=0,base=0,baseAt=Date.now(),project=null;
+let st='working',mode='dot',secs=0,base=0,baseAt=Date.now(),project=null,kind=null,paused=null;
+const ICON={pause:'<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>',resume:'<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>'};
+function setPP(what){ const b=$('pp'); b.hidden=!what; if(!what)return; b.dataset.do=what; b.innerHTML=ICON[what]; b.title=what==='pause'?'Pause task':'Resume task'; }
 let pbase=0,pbaseAt=Date.now(),breakdown=[],bkOpen=false; // per-project time + today's split
 const fmt=s=>[s/3600|0,(s/60|0)%60,s%60].map(n=>String(n).padStart(2,'0')).join(':');
 const COLORS=['#8C5FB1','#60A5FA','#34D399','#FBBF24','#F472B6'];
@@ -115,8 +123,13 @@ function paint(){
   const noProj=st==='noproject';
   // No project: amber CTA to start one. Otherwise the usual Open/Minimize, plus the project name when on one.
   $('cta').hidden=!noProj; $('open').hidden=noProj; $('min').hidden=noProj;
-  if(noProj){ $('sub').textContent='Not working on anything yet'; $('onrow').hidden=true; $('bk').hidden=true; }
-  else if(project){ $('onrow').hidden=false; $('onname').textContent=project; $('ptime').textContent=fmt(liveProjectSecs()); renderBreakdown(); }
+  $('onrow').classList.remove('paused');
+  if(noProj&&paused){ // a paused task: keep it on the row with a Resume button
+    $('sub').textContent='Task paused'; $('onrow').hidden=false; $('onrow').classList.add('paused'); $('bk').hidden=true;
+    $('onname').textContent=paused.name; $('ptime').textContent=fmt(paused.seconds||0); setPP('resume');
+  }
+  else if(noProj){ $('sub').textContent='Not working on anything yet'; $('onrow').hidden=true; $('bk').hidden=true; }
+  else if(project){ $('onrow').hidden=false; $('onname').textContent=project; $('ptime').textContent=fmt(liveProjectSecs()); setPP(kind==='task'||kind==='project'?'pause':null); renderBreakdown(); }
   else { $('onrow').hidden=true; $('bk').hidden=true; }
   reportSize();
 }
@@ -135,6 +148,8 @@ function apply(s){
   if(s.mode&&['dot','pill','exp'].includes(s.mode))mode=s.mode;
   if(typeof s.seconds==='number'){base=s.seconds;baseAt=Date.now();}
   if(s.project!==undefined)project=s.project;
+  if(s.kind!==undefined)kind=s.kind;
+  if(s.paused!==undefined)paused=s.paused;
   if(typeof s.projectSeconds==='number'){pbase=s.projectSeconds;pbaseAt=Date.now();}
   if(Array.isArray(s.breakdown))breakdown=s.breakdown;
   if(s.sub!==undefined)$('sub').textContent=s.sub;
@@ -153,6 +168,9 @@ setInterval(()=>{
 // ---- buttons ----
 $('open').onclick=e=>{e.stopPropagation();window.agent.openPortal('/attendance');};
 $('cta').onclick=e=>{e.stopPropagation();window.agent.openPortal&&window.agent.openPortal();};
+$('pp').onclick=async e=>{e.stopPropagation(); const b=$('pp'); b.disabled=true;
+  const r=b.dataset.do==='pause'?await window.agent.widgetPause():await window.agent.widgetResume();
+  b.disabled=false; if(r&&!r.ok&&r.error)$('sub').textContent=r.error; };
 $('min').onclick=e=>{e.stopPropagation();setMode('dot');};
 $('bktoggle').onclick=e=>{e.stopPropagation();bkOpen=!bkOpen;renderBreakdown();reportSize();};
 function setMode(m){mode=m;window.agent.widgetMode(m);paint();}

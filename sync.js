@@ -126,6 +126,13 @@ async function startProject(aid, pid, wid) {
   return call('POST', '/api/agent/start-project', { aid, pid, wid }, device.token)
 }
 
+// Pause the running task from the widget (resume = startProject with the task).
+async function pauseWork() {
+  const device = loadDevice()
+  if (!device) throw new Error('Not signed in.')
+  return call('POST', '/api/agent/pause-work', {}, device.token)
+}
+
 // The admin's list of unproductive sites/apps for this person.
 async function rules() {
   const device = loadDevice()
@@ -145,4 +152,4 @@ async function pusherAuth(socketId, channel) {
   return call('POST', '/api/agent/pusher-auth', { socket_id: socketId, channel_name: channel }, device.token)
 }
 
-module.exports = { API, PORTAL, loadDevice, pair, forgetDevice, enqueue, flush, today, activeWork, myProjects, startProject, officeWifi, rules, realtime, pusherAuth, waiting: () => outbox.length }
+module.exports = { API, PORTAL, loadDevice, pair, forgetDevice, enqueue, flush, today, activeWork, myProjects, startProject, pauseWork, officeWifi, rules, realtime, pusherAuth, waiting: () => outbox.length }

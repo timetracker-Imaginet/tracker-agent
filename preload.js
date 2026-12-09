@@ -22,6 +22,8 @@ contextBridge.exposeInMainWorld('agent', {
   winClose: () => ipcRenderer.invoke('win-close'),
   signOut: () => ipcRenderer.invoke('sign-out'),
   // Floating widget
+  widgetPause: () => ipcRenderer.invoke('widget-pause'),
+  widgetResume: () => ipcRenderer.invoke('widget-resume'),
   widgetInit: () => ipcRenderer.invoke('widget-init'),
   onWidget: fn => ipcRenderer.on('widget', (_e, s) => fn(s)),
   widgetDrag: (dx, dy) => ipcRenderer.send('widget-drag', { dx, dy }),
