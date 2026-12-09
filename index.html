@@ -281,8 +281,8 @@ function today(t) {
   { const ci = t.firstIn ? new Date(t.firstIn) : null // first check-in today
     $('cin').hidden = (!ci || isNaN(ci)) && !ck.out
     if (ci && !isNaN(ci) && !ck.out) $('cin').innerHTML = `Checked in <b>${ci.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}</b>` }
-  $('desk').textContent = hm(t.deskWorkMinutes); $('brk').textContent = hm(t.breakMinutes); $('idl').textContent = hm(t.idleMinutes)
-  for (const [id, m] of [['brk', t.breakMinutes], ['idl', t.idleMinutes], ['desk', t.deskWorkMinutes]]) $(id).parentElement.classList.toggle('z', !m)
+  $('desk').textContent = hm(t.workMinutes); $('brk').textContent = hm(t.breakMinutes); $('idl').textContent = hm(t.idleMinutes)
+  for (const [id, m] of [['brk', t.breakMinutes], ['idl', t.idleMinutes], ['desk', t.workMinutes]]) $(id).parentElement.classList.toggle('z', !m)
   setState(t.status)
   drawTimeline(t.pieces || [])
   tick()
@@ -328,7 +328,7 @@ function drawTimeline(pieces) {
   const from = Math.min(d0.getTime(), Math.floor(first / H) * H)
   const to = Math.max(from + 9 * H, Math.ceil(now / H) * H)
   const span = to - from
-  const col = { work: '--ok', away_work: '--away', idle: '--idle', break: '--brk', offline: '--off' }
+  const col = { work: '--ok', idle: '--idle', break: '--brk', offline: '--off' }
   const pct = t => Math.max(0, Math.min(100, (t - from) / span * 100))
   $('tl').innerHTML = pieces.map(p => {
     const l = pct(Date.parse(p.start)), w = Math.max(0.4, pct(Math.min(Date.parse(p.end), now)) - l)
@@ -346,7 +346,7 @@ function drawTimeline(pieces) {
 }
 
 // Breaks with the reason given — same as the web portal's attendance day (newest first).
-const KIND = { work: 'At desk', away_work: 'Work off desk', idle: 'Idle', break: 'Break', offline: 'Offline' }
+const KIND = { work: 'At desk', idle: 'Idle', break: 'Break', offline: 'Offline' }
 function drawBreaks(pieces, now) {
   const rows = pieces.filter(p => p.kind === 'break').map(p => {
     const s = Date.parse(p.start), e = Math.min(Date.parse(p.end), now)
@@ -430,13 +430,13 @@ bridge.init().then(({ events, logFile, idleSeconds, version, state, claude, toda
 function demoAgent() {
   const H = 3600e3, d = new Date(); d.setHours(9, 30, 0, 0); const s = d.getTime(), at = h => new Date(s + h * H).toISOString()
   const pieces = [{ kind: 'work', start: at(0), end: at(2) }, { kind: 'break', start: at(2), end: at(2.6), reason: 'Lunch' },
-    { kind: 'work', start: at(2.6), end: at(3.5) }, { kind: 'away_work', start: at(3.5), end: at(4), reason: 'Meeting' }, { kind: 'work', start: at(4), end: new Date().toISOString() }]
+    { kind: 'work', start: at(2.6), end: at(3.5) }, { kind: 'break', start: at(3.5), end: at(4), reason: 'Lunch / meal break' }, { kind: 'work', start: at(4), end: new Date().toISOString() }]
   const signedIn = !location.hash.includes('signin')
   const st = { signedIn, user: { name: 'hemA' }, deviceName: 'DESKTOP-P1JA6C0', api: 'http://localhost:4001', ok: true, waiting: 0, lastSent: new Date().toISOString() }
   return {
     init: async () => ({ events: [{ type: 'agent_start', label: 'Agent started', at: at(0) }, { type: 'lock', label: 'Screen locked', at: at(2) }, { type: 'unlock', label: 'Screen unlocked', at: at(2.6) }],
       logFile: 'C:\\…\\time-tracker-agent\\activity.log', idleSeconds: 600, version: '0.4.0', state: st, claude: true,
-      today: { status: 'working', workMinutes: 272, deskWorkMinutes: 242, awayWorkMinutes: 30, breakMinutes: 36, idleMinutes: 0, pieces } }),
+      today: { status: 'working', workMinutes: 272, breakMinutes: 36, idleMinutes: 0, pieces } }),
     pair: async pin => (pin === '0000' ? { ok: false, error: 'That PIN is not right.' } : { ok: true, state: { ...st, signedIn: true } }),
     onEvent() {}, onStatus() {}, onToday() {}, onClaude() {}, winMin() {}, winClose() {}, signOut() {},
   }

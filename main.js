@@ -153,7 +153,7 @@ async function sendNow() {
 // Today's totals from the server, for the timer ring and day strip in the window.
 let todayData = null, todayAt = 0
 // Signed out / another person signed in: never show the previous person's day, not even for a few seconds.
-const EMPTY_DAY = { workMinutes: 0, deskWorkMinutes: 0, awayWorkMinutes: 0, breakMinutes: 0, idleMinutes: 0, status: 'away', pieces: [], projects: [] }
+const EMPTY_DAY = { workMinutes: 0, breakMinutes: 0, idleMinutes: 0, status: 'away', pieces: [], projects: [] }
 function resetToday() {
   todayData = null; todayAt = 0
   send('today', EMPTY_DAY); pushWidget()
