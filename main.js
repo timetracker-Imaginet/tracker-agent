@@ -91,7 +91,7 @@ const SEND_MS = CFG.sendSeconds * 1000
 // Breaks of at least this long (idle, locked, sleep or PC off) must be explained when the person is back:
 // a full-screen question they cannot skip or close. Shorter breaks are only recorded.
 const BREAK_ASK_SECONDS = Number(process.env.BREAK_ASK_SECONDS) || CFG.breakAskMinutes * 60
-const REASONS = ['lunch', 'tea', 'personal', 'meeting', 'client_call', 'training', 'work_away', 'pc_issue', 'other']
+const REASONS = ['lunch', 'tea', 'personal', 'meeting', 'client_call', 'training', 'office_event', 'pc_issue', 'other']
 
 // "Start your project" enforcement: no one works without a project/ticket timer running.
 // Checked every ACTIVE_WORK_MS. The compulsory gate only appears after GATE_GRACE (a short grace, so moving
