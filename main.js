@@ -773,8 +773,11 @@ app.whenReady().then(() => {
   ipcMain.handle('widget-resume', async () => {
     const p = aw && aw.paused
     if (!p) return { ok: false, error: 'Nothing to resume.' }
-    try { await sync.startProject(p.aid, p.pid, p.wid); await refreshActiveWork(); return { ok: true } }
-    catch (e) { return { ok: false, error: e.status ? e.message : 'Could not resume.' } }
+    try {
+      if (p.kind === 'ticket') await sync.resumeTicket(p.ticketId)   // paused ticket: same resume as the portal
+      else await sync.startProject(p.aid, p.pid, p.wid)
+      await refreshActiveWork(); return { ok: true }
+    } catch (e) { return { ok: false, error: e.status ? e.message : 'Could not resume.' } }
   })
   ipcMain.handle('gate-projects', () => sync.myProjects())
   ipcMain.handle('gate-start', async (_e, { aid, pid, wid } = {}) => {

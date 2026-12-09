@@ -133,6 +133,13 @@ async function checkin(kind) {
   return call('POST', '/api/agent/checkin', { kind }, device.token)
 }
 
+// Resume a paused ticket from the widget.
+async function resumeTicket(id) {
+  const device = loadDevice()
+  if (!device) throw new Error('Not signed in.')
+  return call('POST', '/api/agent/resume-ticket', { id }, device.token)
+}
+
 // Pause the running task from the widget (resume = startProject with the task).
 async function pauseWork() {
   const device = loadDevice()
@@ -159,4 +166,4 @@ async function pusherAuth(socketId, channel) {
   return call('POST', '/api/agent/pusher-auth', { socket_id: socketId, channel_name: channel }, device.token)
 }
 
-module.exports = { API, PORTAL, loadDevice, pair, forgetDevice, enqueue, flush, today, activeWork, myProjects, startProject, pauseWork, checkin, officeWifi, rules, realtime, pusherAuth, waiting: () => outbox.length }
+module.exports = { API, PORTAL, loadDevice, pair, forgetDevice, enqueue, flush, today, activeWork, myProjects, startProject, pauseWork, checkin, resumeTicket, officeWifi, rules, realtime, pusherAuth, waiting: () => outbox.length }
