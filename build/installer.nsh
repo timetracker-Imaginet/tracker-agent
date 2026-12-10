@@ -20,5 +20,9 @@
     nsExec::Exec 'taskkill /F /IM "Time Tracker.exe"'
     ; Remove the auto-start entry so it cannot resurrect itself at the next login.
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "electron.app.Time Tracker"
+    ; Wipe the per-user data folder (device token, outbox, widget position, greeting markers). The report
+    ; above already flushed pending events; clearing this means a later install — especially by a DIFFERENT
+    ; person on the same PC — starts clean instead of inheriting the old queue and the old signed-in session.
+    RMDir /r "$APPDATA\time-tracker-agent"
   ${endIf}
 !macroend

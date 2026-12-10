@@ -47,16 +47,25 @@ async function call(method, url, body, token) {
 }
 
 async function pair(pin) {
+  const prev = loadDevice()
   const d = await call('POST', '/api/agent/pair', { pin, deviceName: os.hostname(), platform: platform(), version: VERSION })
+  // A different person is signing in on this computer (a reused PC, or a stale queue left by a prior install):
+  // their waiting events must not go up under the new account, so drop the old outbox before saving the token.
+  if (prev && prev.user && d.user && prev.user.id !== d.user.id) { outbox = []; saveOutbox() }
   const device = { token: d.token, deviceId: d.device.id, deviceName: d.device.name, user: d.user, api: API }
   saveDevice(device)
   return device
 }
 
 // ---- outbox: events wait here (on disk) until the server confirms them ----
+// Drop events older than ~2 weeks on load: a stale queue left by a previous install or user must never wedge
+// a fresh sign-in "offline" forever. Events without a timestamp are kept.
+const OUTBOX_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000
+const fresh = e => { const t = Date.parse(e && e.at); return !Number.isFinite(t) || Date.now() - t < OUTBOX_MAX_AGE_MS }
 let outbox = []
 try { outbox = JSON.parse(fs.readFileSync(file('outbox.json'), 'utf8')) } catch { outbox = [] }
 const saveOutbox = () => { try { fs.writeFileSync(file('outbox.json'), JSON.stringify(outbox)) } catch { /* retried next save */ } }
+{ const n = outbox.length; outbox = outbox.filter(fresh); if (outbox.length !== n) saveOutbox() }
 
 function enqueue(e) {
   outbox.push(e)
@@ -71,6 +80,24 @@ let rejected = 0 // consecutive "not signed in" (401) answers across ALL authent
 // means an admin signed this computer out; forget it so the window drops back to the PIN screen instead of
 // looking "offline". 401 is deterministic (a database problem is 503), so a small threshold is safe.
 function authFailed() { if (++rejected >= 2) { rejected = 0; forgetDevice(); return true } return false }
+// Send one batch; return the set of event ids the server has taken. A 4xx that is not 401 means the server
+// rejected the PAYLOAD (a malformed or obsolete event from an old build) — retrying it forever would wedge the
+// agent "offline", so we split the batch to find the bad event and drop ONLY it. 401 (signed out) and 5xx /
+// timeout (transient) bubble up to the caller untouched.
+async function sendBatch(events, token) {
+  try {
+    const r = await call('POST', '/api/agent/events', { version: VERSION, events }, token)
+    return new Set(r.accepted || events.map(e => e.id))
+  } catch (e) {
+    if (!e.status || e.status === 401 || e.status >= 500) throw e
+    if (events.length === 1) { console.warn('Dropping an event the server rejected:', e.status, events[0] && events[0].type); return new Set([events[0].id]) }
+    const mid = Math.floor(events.length / 2)
+    const a = await sendBatch(events.slice(0, mid), token)
+    const b = await sendBatch(events.slice(mid), token)
+    return new Set([...a, ...b])
+  }
+}
+
 // Sends waiting events in batches. Returns { ok, waiting, error, signedOut }.
 async function flush() {
   const device = loadDevice()
@@ -80,12 +107,13 @@ async function flush() {
   try {
     while (outbox.length) {
       const batch = outbox.slice(0, 200)
-      const r = await call('POST', '/api/agent/events', { version: VERSION, events: batch }, device.token)
-      const done = new Set(r.accepted)
+      const before = outbox.length
+      const done = await sendBatch(batch, device.token)
       outbox = outbox.filter(e => !done.has(e.id))
       saveOutbox()
+      if (outbox.length === before) break // server took none of this batch and did not error — avoid a spin
     }
-    return { ok: true, waiting: 0 }
+    return { ok: true, waiting: outbox.length }
   } catch (e) {
     // call() already counts 401s and forgets the device once they add up; if it did, we are signed out.
     if (e.status === 401 && !loadDevice()) return { ok: false, waiting: outbox.length, signedOut: true, error: e.message }
