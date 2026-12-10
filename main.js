@@ -379,8 +379,12 @@ function createWidget() {
   // Initial size close to the remembered mode, so the first content-driven resize barely moves it.
   const SIZE = { dot: [66, 66], pill: [200, 68], exp: [262, 214] }
   const [W, H] = SIZE[saved.mode] || SIZE.dot
-  const x = Number.isFinite(saved.x) ? saved.x : area.x + area.width - W - 16
-  const y = Number.isFinite(saved.y) ? saved.y : area.y + 90
+  // A position saved on a bigger screen / unplugged monitor would put it (partly) off this one: clamp it inside.
+  let x = Number.isFinite(saved.x) ? saved.x : area.x + area.width - W - 16
+  let y = Number.isFinite(saved.y) ? saved.y : area.y + 90
+  const sa = screen.getDisplayMatching({ x, y, width: W, height: H }).workArea
+  x = Math.max(sa.x, Math.min(x, sa.x + sa.width - W))
+  y = Math.max(sa.y, Math.min(y, sa.y + sa.height - H))
   widgetWin = new BrowserWindow({
     width: W, height: H, x, y, frame: false, transparent: true, hasShadow: false, resizable: false,
     movable: false, minimizable: false, maximizable: false, skipTaskbar: true, alwaysOnTop: true,
@@ -498,7 +502,20 @@ function showGate() {
   // only one at a time: the start card replaces the widget while it is up
   gateWin.once('ready-to-show', () => { gateWin.show(); if (widgetWin && !widgetWin.isDestroyed()) widgetWin.hide() })
   gateWin.on('close', e => { if (!gateWin.allowClose) e.preventDefault() }) // can't be dismissed
+  // It may be dragged out of the way, but never off-screen: snap it fully back inside the nearest display.
+  gateWin.on('moved', clampGate)
+  gateWin.on('will-move', (e, nb) => { // Windows: block the drag itself from leaving the screen
+    const a = screen.getDisplayMatching(nb).workArea
+    if (nb.x < a.x || nb.y < a.y || nb.x + nb.width > a.x + a.width || nb.y + nb.height > a.y + a.height) { e.preventDefault(); clampGate() }
+  })
   gateWin.on('closed', () => { gateWin = null })
+}
+function clampGate() {
+  if (!gateWin || gateWin.isDestroyed()) return
+  const b = gateWin.getBounds(), a = screen.getDisplayMatching(b).workArea
+  const x = Math.max(a.x, Math.min(b.x, a.x + a.width - b.width))
+  const y = Math.max(a.y, Math.min(b.y, a.y + a.height - b.height))
+  if (x !== b.x || y !== b.y) gateWin.setBounds({ x, y, width: b.width, height: b.height })
 }
 function closeGate() {
   if (gateWin && !gateWin.isDestroyed()) { gateWin.allowClose = true; gateWin.destroy() }
@@ -527,18 +544,26 @@ function showProjectToast(name, secs) {
   if (toastWin && !toastWin.isDestroyed()) toastWin.destroy()
   const W = 320, H = 196, area = screen.getPrimaryDisplay().workArea
   toastWin = new BrowserWindow({
-    width: W, height: H, x: area.x + area.width - W - 20, y: area.y + area.height - H - 20,
-    frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false,
-    skipTaskbar: true, alwaysOnTop: true, focusable: true, show: false, title: 'Still on this project?',
+    width: W, height: H, x: Math.round(area.x + (area.width - W) / 2), y: Math.round(area.y + (area.height - H) / 2), // centred
+    // SOLID, not transparent: a transparent window whose card failed to paint was invisible yet still blocked
+    // every click in the middle of the screen. Solid means: if it's catching clicks, you can see it.
+    frame: false, transparent: false, backgroundColor: '#0D0A12', roundedCorners: true, resizable: false, movable: false, minimizable: false, maximizable: false,
+    closable: false, skipTaskbar: true, alwaysOnTop: true, focusable: true, show: false, title: 'Still on this project?',
     icon: path.join(__dirname, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
   })
-  toastWin.setAlwaysOnTop(true, 'floating')
+  toastWin.setAlwaysOnTop(true, 'screen-saver') // above every other window, incl. full-screen apps
+  toastWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
   toastWin.loadFile('toast.html', { query: { name: String(name), secs: String(secs) } })
-  toastWin.once('ready-to-show', () => toastWin.showInactive()) // don't steal focus from their work
+  toastWin.once('ready-to-show', () => { toastWin.show(); toastWin.focus() }) // must be answered: take focus
+  // Can't be skipped: if it loses focus or gets minimised/hidden, bring it straight back to the front.
+  const refront = () => setTimeout(() => { if (toastWin && !toastWin.isDestroyed()) { toastWin.show(); toastWin.moveTop(); toastWin.setAlwaysOnTop(true, 'screen-saver') } }, 150)
+  toastWin.on('blur', refront); toastWin.on('hide', refront); toastWin.on('minimize', refront)
+  // Page failed to load or crashed: never leave a blocking window with nothing to answer.
+  const bail = () => { if (toastWin && !toastWin.isDestroyed()) toastWin.destroy() }
+  toastWin.webContents.on('did-fail-load', bail); toastWin.webContents.on('render-process-gone', bail)
   toastWin.on('closed', () => { toastWin = null })
-  clearTimeout(showProjectToast.t)
-  showProjectToast.t = setTimeout(() => { if (toastWin && !toastWin.isDestroyed()) toastWin.destroy() }, 30 * 1000) // auto-dismiss
+  // No auto-dismiss: it stays until they answer (Yes / Switch). Only closed by those buttons (close-toast IPC).
 }
 
 function evaluateGate() {
@@ -794,12 +819,19 @@ app.whenReady().then(() => {
     if (!gateWin || gateWin.isDestroyed() || !(h > 0)) return
     const b = gateWin.getBounds()
     const area = screen.getDisplayMatching(b).workArea
-    const H = Math.round(h)
+    const H = Math.min(Math.round(h), area.height - 20) // never taller than a small screen (card scrolls inside)
     const bottom = b.y + b.height
     let y = bottom - H
     y = Math.max(area.y, Math.min(y, area.y + area.height - H))
     gateWin.setBounds({ x: b.x, y, width: b.width, height: H })
   })
+  // a monitor unplugged or resolution changed must not strand the card off-screen either
+  const reclampAll = () => {
+    clampGate()
+    if (widgetWin && !widgetWin.isDestroyed()) { const b = widgetWin.getBounds(); anchorWidget(b.width, b.height) }
+  }
+  screen.on('display-removed', reclampAll)
+  screen.on('display-metrics-changed', reclampAll)
   ipcMain.on('widget-drag', (_e, { dx, dy } = {}) => {
     if (!widgetWin || widgetWin.isDestroyed()) return
     const b = widgetWin.getBounds()

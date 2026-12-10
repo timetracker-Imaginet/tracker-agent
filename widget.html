@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Time Tracker</title>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@200;300;400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/fonts.css"><!-- bundled: works offline, no fallback-font timer -->
 <style>
 :root{--elev:#181220;--line:rgba(185,143,215,.18);--t1:#f5f0fa;--t2:#b8afc7;--t3:#8f869e;--c:#34D399;color-scheme:dark}
 *{box-sizing:border-box;margin:0}
@@ -14,32 +14,37 @@ img{-webkit-user-drag:none;user-drag:none}
 .w{z-index:20;user-select:none;touch-action:none;transition:opacity .3s,filter .3s}
 .shell{position:relative;background:linear-gradient(180deg,rgba(26,18,40,.92),rgba(10,8,16,.94));border:1px solid var(--line);border-radius:999px;box-shadow:none;cursor:grab;display:flex;align-items:center;gap:9px;padding:6px 14px 6px 8px;height:40px;transition:border-radius .25s,height .25s,box-shadow .3s}
 .shell:active{cursor:grabbing}
-.mark{width:26px;height:26px;border-radius:50%;background:var(--elev);display:grid;place-items:center;position:relative;flex:none}
-.mark img{width:15px;height:15px;object-fit:contain}
-.mark::after{content:"";position:absolute;right:-1px;bottom:-1px;width:9px;height:9px;border-radius:50%;background:var(--c);border:2px solid #120a1a;animation:br 2.5s ease-out infinite}
+.mark{width:28px;height:28px;border-radius:50%;background:var(--elev);border:1px solid var(--line);display:grid;place-items:center;position:relative;flex:none;transition:box-shadow .25s}
+.mark img{width:14px;height:14px;object-fit:contain}
+.mark::after{content:"";position:absolute;right:-2px;bottom:-2px;width:8px;height:8px;border-radius:50%;background:var(--c);border:2px solid #120c1a;animation:br 2.5s ease-out infinite}
 @keyframes br{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c) 60%,transparent)}70%,100%{box-shadow:0 0 0 8px transparent}}
 .paused .mark::after,.offline .mark::after,.idle .mark::after,.break .mark::after{animation:none}
-.t{font:300 14px 'JetBrains Mono';font-variant-numeric:tabular-nums;letter-spacing:-.01em;min-width:62px}
-.lbl{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--c);display:none}
+.t{font:300 14px 'JetBrains Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums;letter-spacing:0;min-width:64px;color:var(--t1)}
+.lbl{font-size:10px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--c);display:none}
 .more{display:none}
-.eod{all:unset;-webkit-app-region:no-drag!important;cursor:pointer;display:block;box-sizing:border-box;width:100%;margin:0 0 10px;padding:8px 12px;border-radius:10px;font-size:12px;font-weight:600;
-  background:rgba(251,113,133,.12);border:1px solid rgba(251,113,133,.5);color:#FDA4AF}
-.eod.saved{background:rgba(251,191,36,.12);border-color:rgba(251,191,36,.5);color:#FCD34D}
-.eod:hover{filter:brightness(1.15)}
-.w.eodwarn .mark::before{content:'';position:absolute;top:-2px;right:-2px;width:9px;height:9px;border-radius:50%;background:#FB7185;box-shadow:0 0 0 2px #140c22;z-index:2}
+.eod{all:unset;-webkit-app-region:no-drag!important;cursor:pointer;display:flex;align-items:center;gap:8px;box-sizing:border-box;width:100%;margin:0 0 10px;padding:8px 10px;border-radius:9px;font-size:11px;font-weight:500;
+  --e:#FB7185;background:var(--elev);border:1px solid var(--line);color:var(--t2);transition:.15s}
+.eod::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--e);flex:none}
+.eod b{font-weight:500;color:var(--t1);margin-left:auto}
+.eod.saved{--e:#FBBF24}
+.eod:hover{border-color:color-mix(in srgb,var(--e) 45%,var(--line))}
+/* EOD pending in the small modes: a thin ring on the mark, not a second dot */
+.w.eodwarn:not(.exp) .mark{box-shadow:0 0 0 2px color-mix(in srgb,#FB7185 70%,transparent)}
 /* modes */
 .dot .t,.dot .lbl{display:none}.dot .shell{padding:6px;gap:0}
-.exp .shell{border-radius:18px;height:auto;flex-direction:column;align-items:stretch;gap:10px;padding:12px 14px 12px;width:230px;cursor:grab}
+.exp .shell{border-radius:16px;height:auto;flex-direction:column;align-items:stretch;gap:8px;padding:12px 12px 12px;width:240px;cursor:grab}
 .exp .head{display:flex;align-items:center;gap:9px}
 .exp .lbl{display:block}.exp .more{display:block}
-.exp .t{font-size:30px;font-weight:200;min-width:0}
+.head{display:contents}
+.exp .head{display:flex;align-items:center;gap:9px;flex-wrap:wrap;row-gap:2px}
+.exp .t{order:3;flex-basis:100%;font-size:26px;font-weight:300;letter-spacing:-.02em;min-width:0;margin-top:6px}
 .more .sub{color:var(--t2);font-size:11px;margin-bottom:10px}
 .btns{display:flex;gap:6px}
 .btns button{all:unset;flex:1;text-align:center;padding:7px 0;border-radius:9px;border:1px solid var(--line);font-size:11px;cursor:pointer;color:var(--t1);transition:.15s}
 .btns button:hover{background:var(--elev)}
 .btns .p{background:linear-gradient(100deg,#68428c,#8c5fb1);border-color:transparent;color:#fff}
 [hidden]{display:none!important}
-.onrow{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--t1);background:rgba(160,119,198,.16);border:1px solid var(--line);border-radius:9px;padding:7px 10px;margin-bottom:8px}
+.onrow{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:500;color:var(--t1);background:var(--elev);border:1px solid var(--line);border-radius:9px;padding:7px 10px;margin-bottom:8px}
 .onrow s{width:7px;height:7px;border-radius:50%;background:var(--c);flex:none}
 .onrow .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .onrow .pp{all:unset;cursor:pointer;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;flex:none;background:rgba(255,255,255,.08);border:1px solid var(--line)}
@@ -48,7 +53,7 @@ img{-webkit-user-drag:none;user-drag:none}
 .onrow .pp[disabled]{opacity:.5;cursor:default}
 .onrow.paused{background:rgba(251,146,60,.12);border-color:rgba(251,146,60,.45)}
 .onrow.paused s{background:#FB923C}
-.onrow .ptime{font:300 13px 'JetBrains Mono';font-variant-numeric:tabular-nums;color:var(--t1);flex:none}
+.onrow .ptime{font:300 12px 'JetBrains Mono',ui-monospace,monospace;color:var(--t2)!important;font-variant-numeric:tabular-nums;color:var(--t1);flex:none}
 /* today-by-project breakdown */
 .bk{margin-bottom:10px}
 .bktoggle{all:unset;cursor:pointer;display:flex;align-items:center;justify-content:space-between;width:100%;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--t3);padding:2px 0 6px}
@@ -70,7 +75,7 @@ img{-webkit-user-drag:none;user-drag:none}
 <body>
   <div class="w dot" id="w" style="--c:#34D399">
     <div class="shell" id="shell">
-      <div class="head" style="display:contents">
+      <div class="head">
         <div class="mark"><img src="assets/mark.png" alt="" draggable="false"></div>
         <span class="t" id="t">00:00:00</span>
         <span class="lbl" id="lbl">Working</span>
@@ -126,7 +131,7 @@ function paint(){
   $('lbl').textContent=(st==='noproject'&&paused)?(paused.state==='stopped'?'Task stopped':'Task paused'):o.l;
   $('cta').textContent=(st==='noproject'&&paused)?'Open My Tasks →':'Pick a task in My Tasks →';
   w.className='w '+mode+' '+st;
-  $('shell').style.width=mode==='exp'?'230px':'';
+  $('shell').style.width=mode==='exp'?'240px':'';
   $('t').textContent=fmt(liveSecs());
   const noProj=st==='noproject';
   // No project: amber CTA to start one. Otherwise the usual Open/Minimize, plus the project name when on one.
@@ -141,7 +146,7 @@ function paint(){
   else { $('onrow').hidden=true; $('bk').hidden=true; }
   // EOD reminder: a line in the expanded card and a red dot on the logo in the small modes.
   $('eod').hidden=!eod; $('eod').className='eod'+(eod==='saved'?' saved':'');
-  $('eod').textContent=eod==='saved'?'📝 EOD saved but not submitted · Submit →':eod?'📝 EOD not written yet today · Write it →':'';
+  $('eod').innerHTML=eod==='saved'?'EOD saved, not submitted<b>Submit &rarr;</b>':eod?'EOD not written today<b>Write &rarr;</b>':'';
   w.classList.toggle('eodwarn',!!eod);
   reportSize();
 }
@@ -184,7 +189,7 @@ $('cta').onclick=e=>{e.stopPropagation();window.agent.openPortal&&window.agent.o
 $('pp').onclick=async e=>{e.stopPropagation(); const b=$('pp'); b.disabled=true;
   const r=b.dataset.do==='pause'?await window.agent.widgetPause():await window.agent.widgetResume();
   b.disabled=false; if(r&&!r.ok&&r.error)$('sub').textContent=r.error; };
-$('eod').onclick=e=>{e.stopPropagation();window.agent.openPortal('/eod');};
+$('eod').onclick=e=>{e.stopPropagation();window.agent.openPortal('/eod?write=1');};
 $('min').onclick=e=>{e.stopPropagation();setMode('dot');};
 $('bktoggle').onclick=e=>{e.stopPropagation();bkOpen=!bkOpen;renderBreakdown();reportSize();};
 function setMode(m){mode=m;window.agent.widgetMode(m);paint();}
