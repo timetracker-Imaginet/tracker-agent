@@ -422,8 +422,15 @@ function signOut() {
 // sync.authFailed). Catch that from the window's polls — not only when events are sent — so the window
 // drops to the PIN screen promptly instead of sitting on stale numbers or looking merely "offline".
 let wasSignedIn = !!sync.loadDevice()
-function reflectSignedOut() {
-  if (sync.loadDevice()) { wasSignedIn = true; return }
+let signedOutMisses = 0
+// Re-open the sign-in window only when this computer is REALLY signed out. A single loadDevice()
+// miss can be a transient file lock (AV/indexer) or a momentary OS keystore hiccup, not a real
+// sign-out — acting on one yanked a healthy signed-in agent back to the PIN screen at random. So a
+// poll needs two misses in a row (matching sync's 401 debounce); genuine sign-outs pass force = true.
+function reflectSignedOut(force = false) {
+  if (sync.loadDevice()) { wasSignedIn = true; signedOutMisses = 0; return }
+  if (!force && ++signedOutMisses < 2) return // one miss: wait for the next poll to confirm before acting
+  signedOutMisses = 0
   if (!wasSignedIn) return // already on the PIN screen
   wasSignedIn = false
   closeLive(); resetToday()
@@ -443,7 +450,7 @@ function closeLive() {
   if (livePusher) { try { livePusher.disconnect() } catch { /* ignore */ } livePusher = null }
 }
 function scheduleLive(ms = 5000) { clearTimeout(liveTimer); liveTimer = setTimeout(() => { if (sync.loadDevice()) connectLive() }, ms) }
-const liveSignedOut = () => { closeLive(); sync.forgetDevice(); reflectSignedOut() } // admin logged this computer out
+const liveSignedOut = () => { closeLive(); sync.forgetDevice(); reflectSignedOut(true) } // admin logged this computer out: act at once
 async function connectLive() {
   const device = sync.loadDevice()
   if (!device) return closeLive()
