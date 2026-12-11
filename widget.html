@@ -96,8 +96,9 @@ const S={
   idle:{c:'#FBBF24',l:'Idle'},
   break:{c:'#64748B',l:'On a break'},
   offline:{c:'#FB7185',l:'Offline'},
+  testing:{c:'#A78BFA',l:'Testing'},
 };
-let st='working',mode='dot',secs=0,base=0,baseAt=Date.now(),project=null,kind=null,paused=null,eod=null;
+let st='working',mode='dot',secs=0,base=0,baseAt=Date.now(),project=null,kind=null,paused=null,eod=null,isQa=false,testing=0;
 const ICON={pause:'<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>',resume:'<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>'};
 function setPP(what){ const b=$('pp'); b.hidden=!what; if(!what)return; b.dataset.do=what; b.innerHTML=ICON[what]; b.title=what==='pause'?'Pause task':(paused&&paused.state==='stopped'?'Restart task':'Resume task'); }
 let pbase=0,pbaseAt=Date.now(),breakdown=[],bkOpen=false; // per-project time + today's split
@@ -108,7 +109,7 @@ const hm=s=>{const m=Math.round(s/60);return m>=60?`${m/60|0}h ${String(m%60).pa
 function liveSecs(){
   // Total working hours tick while at the desk — with or without a task running
   // (stopping a task/ticket must not stop the day's total). Idle/break/offline hold.
-  return (st==='working'||st==='noproject') ?base + Math.floor((Date.now()-baseAt)/1000) : base;
+  return (st==='working'||st==='noproject'||st==='testing') ?base + Math.floor((Date.now()-baseAt)/1000) : base;
 }
 // Time on the current project today ticks while on a project; held otherwise.
 function liveProjectSecs(){ return (st==='working'&&project) ? pbase + Math.floor((Date.now()-pbaseAt)/1000) : pbase; }
@@ -129,18 +130,19 @@ function paint(){
   w.style.setProperty('--c',o.c);
   // Paused / stopped task: say so plainly instead of "No task running".
   $('lbl').textContent=(st==='noproject'&&paused)?(paused.state==='stopped'?'Task stopped':'Task paused'):o.l;
-  $('cta').textContent=(st==='noproject'&&paused)?'Open My Tasks →':'Pick a task in My Tasks →';
+  $('cta').textContent=st==='testing'?'Open Testing Queue →':(st==='noproject'&&paused)?'Open My Tasks →':'Pick a task in My Tasks →';
   w.className='w '+mode+' '+st;
   $('shell').style.width=mode==='exp'?'240px':'';
   $('t').textContent=fmt(liveSecs());
-  const noProj=st==='noproject';
-  // No project: amber CTA to start one. Otherwise the usual Open/Minimize, plus the project name when on one.
-  $('cta').hidden=!noProj; $('open').hidden=noProj; $('min').hidden=noProj;
+  const noProj=st==='noproject', tq=st==='testing';
+  // No project: amber CTA to start one. Tester: queue CTA. Otherwise the usual Open/Minimize, plus the project name when on one.
+  $('cta').hidden=!(noProj||tq); $('open').hidden=noProj||tq; $('min').hidden=noProj||tq;
   $('onrow').classList.remove('paused');
   if(noProj&&paused){ // a paused task: keep it on the row with a Resume button
     $('sub').textContent=paused.state==='stopped'?'Tap ▶ to restart it':'Tap ▶ to resume'; $('onrow').hidden=false; $('onrow').classList.add('paused'); $('bk').hidden=true;
     $('onname').textContent=paused.name; $('ptime').textContent=fmt(paused.seconds||0); setPP('resume');
   }
+  else if(tq){ $('sub').textContent=testing?`${testing} to test`:'Nothing waiting to test'; $('onrow').hidden=true; $('bk').hidden=true; }
   else if(noProj){ $('sub').textContent='Not working on anything yet'; $('onrow').hidden=true; $('bk').hidden=true; }
   else if(project){ $('onrow').hidden=false; $('onname').textContent=project; $('ptime').textContent=fmt(liveProjectSecs()); setPP(kind==='task'||kind==='project'||kind==='ticket'?'pause':null); renderBreakdown(); }
   else { $('onrow').hidden=true; $('bk').hidden=true; }
@@ -168,6 +170,8 @@ function apply(s){
   if(s.kind!==undefined)kind=s.kind;
   if(s.paused!==undefined)paused=s.paused;
   if(s.eod!==undefined)eod=s.eod;
+  if(s.isQa!==undefined)isQa=!!s.isQa;
+  if(typeof s.testing==='number')testing=s.testing;
   if(typeof s.projectSeconds==='number'){pbase=s.projectSeconds;pbaseAt=Date.now();}
   if(Array.isArray(s.breakdown))breakdown=s.breakdown;
   if(s.sub!==undefined)$('sub').textContent=s.sub;
@@ -185,7 +189,7 @@ setInterval(()=>{
 
 // ---- buttons ----
 $('open').onclick=e=>{e.stopPropagation();window.agent.openPortal('/attendance');};
-$('cta').onclick=e=>{e.stopPropagation();window.agent.openPortal&&window.agent.openPortal();};
+$('cta').onclick=e=>{e.stopPropagation();window.agent.openPortal&&window.agent.openPortal(st==='testing'?'/testing-queue':undefined);};
 $('pp').onclick=async e=>{e.stopPropagation(); const b=$('pp'); b.disabled=true;
   const r=b.dataset.do==='pause'?await window.agent.widgetPause():await window.agent.widgetResume();
   b.disabled=false; if(r&&!r.ok&&r.error)$('sub').textContent=r.error; };

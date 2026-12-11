@@ -17,7 +17,7 @@
   * { box-sizing: border-box; margin: 0 }
   html, body { height: 100%; background: transparent; overflow: hidden }
   body { font: 400 13px/1.45 Inter, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; color: var(--f); padding: 6px; }
-  .pop { position: relative; height: 100%; background: var(--s); border: 1px solid var(--ln); border-radius: 18px; overflow: hidden;
+  .pop { position: relative; background: var(--s); border: 1px solid var(--ln); border-radius: 18px; overflow: hidden;
          display: flex; flex-direction: column; transform: translateX(110%); opacity: 0;
          transition: transform .45s cubic-bezier(.2,.8,.2,1), opacity .3s; }
   .pop.in { transform: none; opacity: 1 }
@@ -117,6 +117,9 @@
   const close = () => { pop.classList.remove('in'); setTimeout(() => window.close(), 350) }
   setTimeout(() => { pop.classList.add("in"); timer = setTimeout(close, secs * 1000 + 400) }, 150)
   // Grab clicks only while the pointer is over the card; let the transparent area pass clicks to the desktop.
+  // Fit the OS window to the card: a fixed height cut it off with a long name, big text or display scaling.
+  const fit = () => window.agent?.greetResize?.(Math.ceil(pop.getBoundingClientRect().width) + 12, Math.ceil(pop.scrollHeight) + 14)
+  new ResizeObserver(fit).observe(pop); fit()
   pop.addEventListener('mouseenter', () => { clearTimeout(timer); window.agent?.greetIgnoreMouse?.(false) })
   pop.addEventListener('mouseleave', () => { clearTimeout(timer); window.agent?.greetIgnoreMouse?.(true); timer = setTimeout(close, 3000) })
   $('cx').onclick = close

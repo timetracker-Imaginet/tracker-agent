@@ -33,5 +33,6 @@ contextBridge.exposeInMainWorld('agent', {
   widgetMode: m => ipcRenderer.send('widget-mode', m),
   widgetIgnoreMouse: ignore => ipcRenderer.send('widget-ignore-mouse', !!ignore),
   // Greeting card: let clicks pass through the transparent area to whatever is behind.
+  greetResize: (w, h) => ipcRenderer.send('greet-resize', { w, h }),
   greetIgnoreMouse: ignore => ipcRenderer.send('greet-ignore-mouse', !!ignore),
 })

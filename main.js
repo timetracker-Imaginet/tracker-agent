@@ -59,7 +59,8 @@ async function greet(trigger = 'start') {
   } catch { /* keep the server's place */ }
   const query = { mode, name: device.user?.name || '', at: t?.firstIn || new Date().toISOString(), place, worked: String(t?.workMinutes || 0) }
 
-  const W = 384, H = 252, area = screen.getPrimaryDisplay().workArea
+  // Start inside whatever screen this is (Windows or Mac, any size/scaling); greet-resize then fits it to the card.
+  const area = screen.getPrimaryDisplay().workArea, W = Math.min(384, area.width - 20), H = Math.min(252, area.height - 20)
   greetWin = new BrowserWindow({
     width: W, height: H, x: area.x + area.width - W - 10, y: area.y + area.height - H - 10,
     frame: false, transparent: true, resizable: false, minimizable: false, maximizable: false, skipTaskbar: true,
@@ -347,10 +348,11 @@ function widgetState() {
   let s = deskStatus()
   const aiBusy = claude.isWorking()
   // Working at the desk but no project/ticket timer running → a clear "no project" warning.
-  if (s === 'working' && aw && aw.working === false) s = 'noproject'
+  if (s === 'working' && aw && aw.working === false) s = aw.is_qa ? 'testing' : 'noproject' // testers aren't timed: show their queue
   const subs = {
     working: aiBusy ? 'Claude Code active · tracked' : 'You’re being tracked',
     noproject: 'Not working on anything yet',
+    testing: aw && aw.testing_count ? `${aw.testing_count} to test` : 'Nothing waiting to test',
     idle: 'No activity · timer paused',
     break: 'Screen locked',
     offline: 'Saving locally · will sync when online',
@@ -367,6 +369,8 @@ function widgetState() {
     eod: eodReminder(),                                       // 'none' / 'saved' from 1 PM, else null
     mode: loadWidgetState().mode || 'dot',
     signedIn: !!sync.loadDevice(),
+    isQa: !!(aw && aw.is_qa),
+    testing: (aw && aw.testing_count) || 0,
   }
 }
 function pushWidget() { if (widgetWin && !widgetWin.isDestroyed()) widgetWin.webContents.send('widget', widgetState()) }
@@ -575,7 +579,7 @@ function showProjectToast(name, secs) {
 
 function evaluateGate() {
   const working = deskStatus() === 'working'
-  const noProject = !!aw && aw.working === false // only when we positively know there's no timer
+  const noProject = !!aw && aw.working === false && !aw.is_qa // testers have no task to start; only when we positively know there's no timer
   const checkedOut = !!todayData?.checkin?.out // checked out on purpose: don't push them to start a task
   if (sync.loadDevice() && working && inOfficeHours() && noProject && !checkedOut) {
     if (!noProjectSince) noProjectSince = Date.now()
@@ -785,7 +789,7 @@ app.whenReady().then(() => {
   ipcMain.handle('open-portal', (_e, path) => {
     // Go through /portal-entry with the signed-in agent user's id: if a different person is logged into the
     // browser (e.g. this is a borrowed computer), the portal signs them out so the agent's user signs in instead.
-    const to = typeof path === 'string' && path ? path : '/work-allotment'
+    const to = typeof path === 'string' && path ? path : (aw && aw.is_qa ? '/testing-queue' : '/work-allotment')
     const uid = sync.loadDevice()?.user?.id
     const url = `${sync.PORTAL}/portal-entry?to=${encodeURIComponent(to)}${uid ? `&u=${encodeURIComponent(uid)}` : ''}`
     shell.openExternal(url)
@@ -859,6 +863,13 @@ app.whenReady().then(() => {
   ipcMain.on('widget-mode', (_e, mode) => { if (['dot', 'pill', 'exp'].includes(mode)) saveWidgetState({ mode }) })
   ipcMain.on('widget-ignore-mouse', (_e, ignore) => {
     if (widgetWin && !widgetWin.isDestroyed()) widgetWin.setIgnoreMouseEvents(!!ignore, { forward: true })
+  })
+  // Size the greeting to its card and keep it fully on the screen it is on (bottom-right, 10px in).
+  ipcMain.on('greet-resize', (_e, { w, h } = {}) => {
+    if (!greetWin || greetWin.isDestroyed() || !(w > 0 && h > 0)) return
+    const area = screen.getDisplayMatching(greetWin.getBounds()).workArea
+    const W = Math.min(Math.round(w), area.width - 20), H = Math.min(Math.round(h), area.height - 20)
+    greetWin.setBounds({ x: area.x + area.width - W - 10, y: area.y + area.height - H - 10, width: W, height: H })
   })
   ipcMain.on('greet-ignore-mouse', (_e, ignore) => {
     if (greetWin && !greetWin.isDestroyed()) greetWin.setIgnoreMouseEvents(!!ignore, { forward: true })
