@@ -672,6 +672,7 @@ function checkInstall() {
 }
 
 app.whenReady().then(() => {
+  if (process.env.TRACKER_SHOW_GATE) setTimeout(showGate, 4000) // dev only: preview the start-a-task card
   if (UNINSTALLING) return reportUninstall()
   logFile = path.join(app.getPath('userData'), 'activity.log')
   // Installed app: start with the computer, quietly in the tray.

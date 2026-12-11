@@ -13,7 +13,10 @@
 *{box-sizing:border-box;margin:0}
 html,body{height:100%}
 body{background:transparent;color:var(--f);font:400 13px/1.4 Inter,system-ui,sans-serif;display:grid;place-items:end center;padding:10px;overflow:hidden}
-.card{max-height:calc(100vh - 20px);overflow-y:auto}
+.card{max-height:calc(100vh - 20px);overflow-y:auto;scrollbar-width:thin}
+/* only very small screens scroll; keep it a slim bar, not the wide grey one */
+.card::-webkit-scrollbar{width:6px}.card::-webkit-scrollbar-thumb{background:var(--ln);border-radius:6px}.card::-webkit-scrollbar-track{background:transparent}
+#list::-webkit-scrollbar{width:6px}#list::-webkit-scrollbar-thumb{background:var(--ln);border-radius:6px}
 img{-webkit-user-drag:none}
 /* drag the card anywhere to move it out of the way; controls stay clickable */
 .card{-webkit-app-region:drag;cursor:grab;user-select:none;width:100%;background:var(--s);border:1px solid color-mix(in srgb,var(--warn) 30%,var(--ln));border-radius:16px;padding:18px 20px 15px;text-align:center;
@@ -119,8 +122,9 @@ button,a,input,select,textarea,[role=button],.no-drag{-webkit-app-region:no-drag
   // clicks meant for — the portal's buttons behind it. Re-fit whenever the card's height changes (spinner →
   // list/empty, errors, "what's new", etc.).
   const card = document.querySelector('.card')
-  const fit = () => window.agent.gateResize(Math.ceil(card.getBoundingClientRect().height) + 20)
-  new ResizeObserver(fit).observe(card)
+  // Full content height (scrollHeight): the card's own height is capped by the window, so measuring it kept the card stuck small and scrolling.
+  const fit = () => window.agent.gateResize(Math.ceil(card.scrollHeight) + 22)
+  const ro = new ResizeObserver(fit); ro.observe(card); ro.observe($('list'))
   fit()
 
   const mq = matchMedia('(prefers-color-scheme: light)')
