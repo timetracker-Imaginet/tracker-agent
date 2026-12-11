@@ -112,6 +112,7 @@ let tray, win, logFile, idle = false
 let awaySince = null, locked = false // break-question state; open questions live in pending-asks.json
 let aw = null // latest active-work { working, kind, name }; null = unknown (server unreachable → fail open)
 let gateWin = null, noProjectSince = null
+let gateDoneDay = null // the start-a-task card is shown once a day; after a timer has run, only the widget warns
 let toastWin = null, projNudge = { name: null, nudged: 0 }
 let askWins = []
 let status = { ok: true, waiting: 0, error: '', lastSent: null }
@@ -581,7 +582,10 @@ function evaluateGate() {
   const working = deskStatus() === 'working'
   const noProject = !!aw && aw.working === false && !aw.is_qa // testers have no task to start; only when we positively know there's no timer
   const checkedOut = !!todayData?.checkin?.out // checked out on purpose: don't push them to start a task
-  if (sync.loadDevice() && working && inOfficeHours() && noProject && !checkedOut) {
+  const today = new Date().toDateString()
+  // A task has run today (now, or earlier per the server, so an agent restart remembers): no more blocking card.
+  if (aw && (aw.working || (aw.today || []).some(t => t.seconds > 0))) gateDoneDay = today
+  if (sync.loadDevice() && working && inOfficeHours() && noProject && !checkedOut && gateDoneDay !== today) {
     if (!noProjectSince) noProjectSince = Date.now()
     if (Date.now() - noProjectSince >= GATE_GRACE_MS) showGate()
   } else {

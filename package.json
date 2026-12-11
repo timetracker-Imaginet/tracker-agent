@@ -1,7 +1,7 @@
 {
   "name": "time-tracker-agent",
   "productName": "Time Tracker",
-  "version": "0.4.16",
+  "version": "0.4.17",
   "description": "Time Tracker desktop agent",
   "author": "ImagiNET Ventures",
   "main": "main.js",
