@@ -644,12 +644,14 @@ function initAutoUpdate() {
   let autoUpdater
   try { ({ autoUpdater } = require('electron-updater')) } catch { return } // module not installed: skip, don't crash
   autoUpdater.autoDownload = true
-  autoUpdater.autoInstallOnAppQuit = true // apply on next quit, not immediately — no disruption
+  autoUpdater.autoInstallOnAppQuit = true // fallback if the forced restart below fails
   autoUpdater.on('update-available', info => record('agent_update_available', { version: info.version, from: app.getVersion() }))
   autoUpdater.on('update-downloaded', info => {
     updateReady = info.version
     updateTray()
     record('agent_update_ready', { version: info.version, from: app.getVersion() })
+    // forced update: install silently and relaunch at once (short wait lets the event reach the outbox)
+    setTimeout(() => { app.isQuitting = true; autoUpdater.quitAndInstall(true, true) }, 5000)
   })
   autoUpdater.on('error', () => { /* passing error: retried on the next check */ })
   const check = () => { try { autoUpdater.checkForUpdates() } catch { /* retried next interval */ } }

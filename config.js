@@ -13,7 +13,7 @@ const DEFAULTS = {
   projectReminderMinutes: 60, // "still on this project?" toast after this long on the same one
   officeStartHour: 9,         // project gate only between these hours
   officeEndHour: 19,
-  updateCheckHours: 6,        // Windows auto-update check interval
+  updateCheckHours: 1,        // Windows auto-update check interval
   heartbeatSeconds: 60,       // "agent alive" ping
   sendSeconds: 30,            // upload queued events this often
   greetEveryTime: false,      // testing: greeting card on every start / wake / unlock
