@@ -163,9 +163,11 @@ function reportSize(){
 // ---- incoming state from the agent ----
 function apply(s){
   if(!s)return;
+  const prevSt=st, live=liveSecs(); // before the new status changes what liveSecs counts
   if(s.status)st=s.status;
   if(s.mode&&['dot','pill','exp'].includes(s.mode))mode=s.mode;
-  if(typeof s.seconds==='number'){base=s.seconds;baseAt=Date.now();}
+  // The agent sends whole minutes: keep the live seconds unless it's a real correction (or ticking just stopped/started).
+  if(typeof s.seconds==='number'){base=(Math.abs(s.seconds-live)>=60||st!==prevSt)?s.seconds:live; baseAt=Date.now();}
   if(s.project!==undefined)project=s.project;
   if(s.kind!==undefined)kind=s.kind;
   if(s.paused!==undefined)paused=s.paused;

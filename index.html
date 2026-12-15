@@ -30,7 +30,8 @@ svg.i{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 .bar .w span{width:34px;height:26px;display:grid;place-items:center;border-radius:7px;color:var(--f3);font-size:13px;cursor:pointer}
 .bar .w span:hover{background:var(--s2);color:var(--f)}.bar .w span:last-child:hover{background:var(--off);color:#fff}
 
-.view{position:absolute;inset:38px 0 0;padding:0 26px 20px;display:flex;flex-direction:column;z-index:1}
+.view{position:absolute;inset:38px 0 0;padding:0 26px 20px;display:flex;flex-direction:column;z-index:1;overflow-y:auto}
+.view>*{flex-shrink:0} /* never squash anything; the window scrolls only when the open Breaks list needs the room */
 
 /* sign in */
 .si{align-items:center;text-align:center;padding-top:26px}
@@ -58,7 +59,7 @@ svg.i{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 .steady .dot{animation:none}
 .ai{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:4px 10px;border-radius:99px;border:1px solid var(--ln);color:var(--v);font-size:11px}
 .hero{position:relative;width:190px;height:190px;margin:12px auto 0}
-.hero svg{position:absolute;inset:0;transform:rotate(-90deg)}
+.hero svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
 .hero .in{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .time{font:200 36px var(--mono);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 .hero .micro{margin-top:4px}
@@ -80,6 +81,12 @@ svg.i{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 .prow s{width:9px;height:9px;border-radius:2px;flex:none}
 .prow .pn{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--f)}.prow .pn.mut{color:var(--f3)}
 .prow b{font:300 12px var(--mono);color:var(--f)}
+.brks{margin-top:16px;display:flex;flex-direction:column}.brks .sum{width:100%;font-family:inherit;text-align:left;flex:none;cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--ln);border-radius:10px;background:var(--s);color:var(--f2)}
+.brks .sum:hover{border-color:var(--brk);color:var(--f)}
+.brks .sum .tg{margin-left:auto;color:var(--brk);font-weight:500;letter-spacing:.06em}
+.brks .sum .tg::after{content:" ▾";display:inline-block;transition:transform .15s}.brks.open .sum .tg::after{transform:rotate(180deg)}
+.brks .sum .tg::before{content:"Show"}.brks.open .sum .tg::before{content:"Hide"}
+.brks .prows{display:none;max-height:150px;min-height:0;overflow-y:auto;padding-right:4px} .brks.open .prows{display:flex}.brks .prow{flex:none} /* long days scroll inside the list */
 .foot{margin-top:auto;padding-top:12px;display:flex;align-items:center;justify-content:space-between;font-size:11px}
 .foot .ok{color:var(--ok)}.foot .warn{color:var(--idle)}
 .fb{position:relative}
@@ -91,7 +98,7 @@ svg.i{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 .menu{position:absolute;right:0;bottom:40px;background:var(--s);border:1px solid var(--ln);border-radius:12px;padding:5px;min-width:180px;box-shadow:0 14px 40px rgba(0,0,0,.35);opacity:0;transform:translateY(6px);pointer-events:none;transition:.18s;z-index:6}
 .menu.on{opacity:1;transform:none;pointer-events:auto}
 .menu a{display:block;padding:8px 10px;border-radius:8px;font-size:12px;color:var(--f2);cursor:pointer}.menu a:hover{background:var(--vt);color:var(--f)}
-.drawer{position:absolute;left:0;right:0;bottom:0;background:var(--s);border-top:1px solid var(--ln);border-radius:16px 16px 0 0;padding:18px 24px 22px;transform:translateY(106%);transition:.25s ease-out;z-index:8}.drawer.on{transform:none}
+.drawer{position:fixed;visibility:hidden;left:0;right:0;bottom:0;background:var(--s);border-top:1px solid var(--ln);border-radius:16px 16px 0 0;padding:18px 24px 22px;transform:translateY(106%);transition:transform .25s ease-out,visibility .25s;z-index:8}.drawer.on{transform:none;visibility:visible}
 .drawer h2{font:300 17px var(--display);margin-bottom:10px}.drawer p{font-size:12px;color:var(--f2);line-height:1.6}
 .kv{display:flex;justify-content:space-between;gap:14px;padding:8px 0;border-bottom:1px solid var(--ln);font-size:12px;color:var(--f2)}.kv code{font:300 11px var(--mono);color:var(--f);text-align:right;overflow-wrap:anywhere}
 .cl{all:unset;cursor:pointer;display:block;margin-top:14px;width:100%;text-align:center;height:34px;line-height:34px;border-radius:10px;border:1px solid var(--ln);color:var(--f2);font-size:12px}.cl:hover{background:var(--s2);color:var(--f)}
@@ -347,17 +354,24 @@ function drawTimeline(pieces) {
 
 // Breaks with the reason given — same as the web portal's attendance day (newest first).
 const KIND = { work: 'At desk', idle: 'Idle', break: 'Break', offline: 'Offline' }
+let breaksOpen = false
 function drawBreaks(pieces, now) {
   const rows = pieces.filter(p => p.kind === 'break').map(p => {
     const s = Date.parse(p.start), e = Math.min(Date.parse(p.end), now)
     return { ...p, s, e, min: Math.round((e - s) / 60000) }
   }).filter(p => p.min >= 1).reverse()
   if (!rows.length) { $('bsplit').innerHTML = ''; return }
-  $('bsplit').innerHTML = `<div class="micro" style="margin:16px 0 7px">Breaks</div><div class="prows">`
+  // Collapsed by default; the open/closed choice survives the redraw every few seconds.
+  const total = rows.reduce((n, r) => n + r.min, 0)
+  $('bsplit').innerHTML = `<div class="brks${breaksOpen ? ' open' : ''}"><button type="button" class="sum micro" aria-expanded="${breaksOpen}"><s style="width:8px;height:8px;border-radius:2px;background:var(--brk)"></s>Breaks · ${rows.length} · ${hm(total)}<span class="tg"></span></button><div class="prows">`
     + rows.map(r => `<div class="prow"><s style="background:var(--brk)"></s>`
       + `<span class="pn${r.reason ? '' : ' mut'}">${esc(r.reason || 'Break — no reason given')}</span>`
       + `<span class="mono" style="color:var(--f3);font-size:11px">${clock(r.s)}–${clock(r.e)}</span><b>${hm(r.min)}</b></div>`).join('')
-    + `</div>`
+    + `</div></div>`
+  $('bsplit').querySelector('.sum').addEventListener('click', e => {
+    breaksOpen = !breaksOpen
+    e.currentTarget.parentNode.classList.toggle('open', breaksOpen); e.currentTarget.setAttribute('aria-expanded', breaksOpen)
+  })
 }
 
 // Agent events: no list on screen any more; they only update the status until the server's numbers arrive.
