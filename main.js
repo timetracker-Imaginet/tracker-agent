@@ -153,7 +153,7 @@ function record(type, detail) {
 async function sendNow() {
   const r = await sync.flush()
   status = { ok: r.ok, waiting: r.waiting, error: r.error || '', lastSent: r.ok ? new Date().toISOString() : status.lastSent }
-  if (r.signedOut) { openWindow(); closeWidget() } // token missing or revoked: ask to sign in, drop the widget
+  if (r.signedOut) reflectSignedOut() // debounced: one unreadable sign-in file used to drop the widget for the rest of the day
   send('status', publicState())
   pushWidget()
   if (r.ok) refreshToday()
@@ -414,6 +414,7 @@ function createWidget() {
   widgetWin.on('session-end', onSessionEnd) // catch shutdown even when the main window is closed (destroyed)
   widgetWin.once('ready-to-show', () => { if (!(gateWin && !gateWin.isDestroyed())) widgetWin.showInactive() }) // hidden while the start card is up
   widgetWin.webContents.on('did-finish-load', () => { pushWidget(); refreshToday() }) // show the current total at once
+  widgetWin.webContents.on('render-process-gone', () => { if (widgetWin && !widgetWin.isDestroyed()) widgetWin.destroy() }) // crashed page = invisible widget: drop it, self-heal recreates it
   widgetWin.on('closed', () => { widgetWin = null })
 }
 // Role revoked or signed out: the widget is for tracked employees only, so take it away at once.
@@ -837,6 +838,7 @@ app.whenReady().then(() => {
   }, HEARTBEAT_MS)
   // Keep today's totals fresh for the window and the floating widget even on a steady day with no new events.
   setInterval(() => { if (sync.waiting()) sendNow(); else refreshToday() }, SEND_MS)
+  setInterval(() => { if (sync.loadDevice()) createWidget() }, SEND_MS) // self-heal: signed in but the widget is gone → bring it back
   // Are they on a project/ticket? Drives the widget's "no project" warning and the compulsory gate.
   setInterval(refreshActiveWork, ACTIVE_WORK_MS)
 
