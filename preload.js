@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('agent', {
   openTracker: () => ipcRenderer.invoke('open-tracker'),
   openPortal: path => ipcRenderer.invoke('open-portal', path),
   closeToast: () => ipcRenderer.invoke('close-toast'),
+  presenceHere: () => ipcRenderer.invoke('presence-here'),
   gateProjects: () => ipcRenderer.invoke('gate-projects'),
   gateStart: (aid, pid, wid) => ipcRenderer.invoke('gate-start', { aid, pid, wid }),
   // Shrink the gate window to exactly fit its card, so the transparent area never eats clicks meant for the portal behind it.

@@ -8,6 +8,8 @@ const DEFAULTS = {
   portal: 'http://localhost:5180',
   idleMinutes: 10,            // no mouse/keyboard this long = idle (backdated to when activity stopped)
   breakAskMinutes: 10,        // = idleMinutes: every idle/break stretch must be explained (full-screen question)
+  presenceAskMinutes: 60,     // Claude working with no mouse/keyboard this long → "Are you there?" popup
+  presenceAnswerMinutes: 5,   // no answer this long → idle, back-dated to the last input / "I'm here"
   projectGateGraceMinutes: 5, // working without a project timer this long → "start your project" gate
   projectCheckSeconds: 20,    // how often the project-timer check runs
   projectReminderMinutes: 60, // "still on this project?" toast after this long on the same one

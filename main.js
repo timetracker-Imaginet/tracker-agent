@@ -102,6 +102,10 @@ const GATE_GRACE_MS = Number(process.env.GATE_GRACE_SECONDS) * 1000 || CFG.proje
 const OFFICE_START = CFG.officeStartHour, OFFICE_END = CFG.officeEndHour // projectGateAlways ignores the clock
 // After this long on the SAME project/ticket, a small toast asks if they're still on it.
 const PROJECT_NUDGE_SECS = CFG.projectReminderMinutes * 60
+// Claude working with nobody touching the PC: after PRESENCE_ASK_MS ask "Are you there?"; unanswered after
+// PRESENCE_ANSWER_MS → idle, back-dated to the last input / "I'm here" (Claude alone can't run up a whole day).
+const PRESENCE_ASK_MS = CFG.presenceAskMinutes * 60 * 1000
+const PRESENCE_ANSWER_MS = CFG.presenceAnswerMinutes * 60 * 1000
 
 // Only one agent per computer. The restart task starts a copy every 5 minutes "just in case": that copy must
 // stop IMMEDIATELY. app.quit() is not enough (it still runs the start-up code below and writes to the same files),
@@ -114,6 +118,7 @@ let aw = null // latest active-work { working, kind, name }; null = unknown (ser
 let gateWin = null, noProjectSince = null
 let gateDoneDay = null // the start-a-task card is shown once a day; after a timer has run, only the widget warns
 let toastWin = null, projNudge = { name: null, nudged: 0 }
+let presence = null, presenceWin = null, lastHere = 0, presenceIdle = false // "Are you there?" state
 let askWins = []
 let status = { ok: true, waiting: 0, error: '', lastSent: null }
 const events = [] // shown in the window (heartbeats are not shown)
@@ -124,6 +129,8 @@ const LABELS = {
   suspend: 'Sleep', resume: 'Wake', lock: 'Screen locked', unlock: 'Screen unlocked',
   idle_start: 'Idle started', idle_end: 'Back to work', shutdown: 'Shutdown / sign-out',
   break_reason: 'Break reason given',
+  presence_asked: 'Asked "Are you there?"', presence_confirmed: 'Confirmed present',
+  presence_missed: 'No answer → idle', presence_dismissed: '"Are you there?" closed',
   agent_update_available: 'Update found', agent_update_ready: 'Update ready (installs on restart)',
 }
 const AWAY = ['suspend', 'lock', 'idle_start', 'shutdown']
@@ -544,6 +551,37 @@ async function refreshActiveWork() {
   checkProjectNudge()
 }
 
+// ---- "Are you there?" ----
+const iso = ms => new Date(ms).toISOString()
+function askPresence(since, now) {
+  presence = { at: now, until: now + PRESENCE_ANSWER_MS, since }
+  record('presence_asked', { lastInput: iso(since), quietMinutes: Math.round((now - since) / 60000) })
+  if (presenceWin && !presenceWin.isDestroyed()) presenceWin.destroy()
+  const W = 320, H = 196, area = screen.getPrimaryDisplay().workArea
+  presenceWin = new BrowserWindow({
+    width: W, height: H, x: Math.round(area.x + (area.width - W) / 2), y: Math.round(area.y + (area.height - H) / 2),
+    frame: false, transparent: false, backgroundColor: '#0D0A12', roundedCorners: true, resizable: false, movable: false, minimizable: false, maximizable: false,
+    closable: false, skipTaskbar: true, alwaysOnTop: true, focusable: true, show: false, title: 'Are you there?',
+    icon: path.join(__dirname, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
+  })
+  presenceWin.setAlwaysOnTop(true, 'screen-saver')
+  presenceWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+  presenceWin.loadFile('presence.html', { query: { until: String(presence.until) } })
+  presenceWin.once('ready-to-show', () => { presenceWin.show(); presenceWin.focus() })
+  const bail = () => { if (presenceWin && !presenceWin.isDestroyed()) presenceWin.destroy() } // never a blank blocking window
+  presenceWin.webContents.on('did-fail-load', bail); presenceWin.webContents.on('render-process-gone', bail)
+  presenceWin.on('closed', () => { presenceWin = null })
+}
+// Every way the question ends is logged: confirmed (button / input), missed, or dismissed (lock, sleep, Claude stopped, agent closed).
+function endPresence(type, detail) {
+  if (!presence) return
+  const asked = presence.at
+  presence = null
+  if (presenceWin && !presenceWin.isDestroyed()) presenceWin.destroy()
+  record(type, { asked: iso(asked), answerSeconds: Math.round((Date.now() - asked) / 1000), ...detail })
+}
+
 // "Still on this project?" — once per PROJECT_NUDGE_SECS of time on the same project/ticket today.
 function checkProjectNudge() {
   if (!aw || !aw.working || !aw.name) return // only while actually on a project/ticket
@@ -747,6 +785,7 @@ app.whenReady().then(() => {
     const now = Date.now()
     if (now - (lastSeen[to] || 0) < 3000) return
     lastSeen[to] = now
+    if (to === 'lock' || to === 'suspend') endPresence('presence_dismissed', { why: to === 'lock' ? 'lock' : 'sleep' })
     record(to)
     if (to === 'resume' || to === 'unlock') { setTimeout(() => greet(to), 1500); refreshActiveWork() } // first wake/unlock of the day
     if (to === 'lock' || to === 'suspend') closeGate() // on a break: never nag
@@ -766,11 +805,23 @@ app.whenReady().then(() => {
       idle = true
       record('idle_start', { idleSince: new Date(lastActivity).toISOString() })
     } else if (idle && now - inputAt < IDLE_SECONDS * 1000) {
-      idle = false
+      idle = false; presenceIdle = false
       record('idle_end')
-    } else if (idle && aiBusy && !locked) {
+    } else if (idle && aiBusy && !locked && !presenceIdle) { // after a missed "Are you there?", only real input ends it
       idle = false
       record('idle_end', { by: 'claude' })
+    }
+    if (presence) {
+      if (inputAt > presence.at) endPresence('presence_confirmed', { by: 'input' })
+      else if (!aiBusy) endPresence('presence_dismissed', { why: 'claude_stopped' }) // the normal idle rule takes over
+      else if (now >= presence.until) {
+        const since = iso(presence.since)
+        endPresence('presence_missed', { idleSince: since })
+        idle = true; presenceIdle = true
+        record('idle_start', { idleSince: since, by: 'presence' })
+      }
+    } else if (aiBusy && !idle && !locked && now - Math.max(inputAt, lastHere) >= PRESENCE_ASK_MS) {
+      askPresence(Math.max(inputAt, lastHere), now)
     }
     if (aiBusy !== claudeShown) { claudeShown = aiBusy; send('claude', aiBusy); pushWidget() }
     evaluateGate() // idle/lock/offline changes should hide the gate promptly; working again may bring it back
@@ -806,6 +857,7 @@ app.whenReady().then(() => {
     const url = `${sync.PORTAL}/portal-entry?to=${encodeURIComponent(to)}${uid ? `&u=${encodeURIComponent(uid)}` : ''}`
     shell.openExternal(url)
   })
+  ipcMain.handle('presence-here', () => { lastHere = Date.now(); endPresence('presence_confirmed', { by: 'button' }) })
   ipcMain.handle('close-toast', () => { if (toastWin && !toastWin.isDestroyed()) toastWin.destroy() })
   // Gate one-tap start: list today's allotted projects, and start one without leaving the agent.
   // Widget pause / resume of the current task.
@@ -906,5 +958,5 @@ app.whenReady().then(() => {
 
 // Already running: a second start by the restart task does nothing; a person opening the app sees the window.
 app.on('second-instance', (_e, argv) => { if (!argv.includes('--hidden')) openWindow() })
-app.on('before-quit', () => { app.isQuitting = true; record('agent_quit'); usage.stop() })
+app.on('before-quit', () => { app.isQuitting = true; endPresence('presence_dismissed', { why: 'agent_closed' }); record('agent_quit'); usage.stop() })
 app.on('window-all-closed', e => e.preventDefault()) // stay in the tray
