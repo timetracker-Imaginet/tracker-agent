@@ -7,7 +7,7 @@ const DEFAULTS = {
   api: 'http://localhost:4000',
   portal: 'http://localhost:5180',
   idleMinutes: 10,            // no mouse/keyboard this long = idle (backdated to when activity stopped)
-  breakAskMinutes: 15,        // breaks at least this long must be explained (full-screen question)
+  breakAskMinutes: 10,        // = idleMinutes: every idle/break stretch must be explained (full-screen question)
   projectGateGraceMinutes: 5, // working without a project timer this long → "start your project" gate
   projectCheckSeconds: 20,    // how often the project-timer check runs
   projectReminderMinutes: 60, // "still on this project?" toast after this long on the same one

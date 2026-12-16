@@ -5,7 +5,7 @@
     "api": "https://time-tracker-web-staging.vercel.app",
     "portal": "https://time-tracker-web-staging.vercel.app",
     "idleMinutes": 10,
-    "breakAskMinutes": 15,
+    "breakAskMinutes": 10,
     "projectGateGraceMinutes": 5,
     "projectCheckSeconds": 20,
     "projectReminderMinutes": 60,
