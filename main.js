@@ -659,6 +659,10 @@ function initAutoUpdate() {
   check()
   setInterval(check, CFG.updateCheckHours * 60 * 60 * 1000)
   if (TEST.updateEveryStart) setTimeout(check, 60 * 1000)
+  // PC left on: install a waiting update once a day at 12 am (local time), when nobody is working
+  setInterval(() => {
+    if (updateReady && new Date().getHours() === 0) { app.isQuitting = true; autoUpdater.quitAndInstall(true, true) }
+  }, 5 * 60 * 1000)
 }
 
 // Installed, reinstalled or updated since the last run? (version + when the program file was written)
