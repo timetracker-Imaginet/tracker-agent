@@ -6,7 +6,7 @@
   nsExec::Exec 'schtasks /Create /F /SC MINUTE /MO 1 /TN "Time Tracker agent restart" /TR "\"$INSTDIR\Time Tracker.exe\" --hidden"'
   ; Windows creates the task with "don't start on battery / stop on battery", so on a laptop it never ran.
   ; Allow battery, never time-limit it, and run as soon as possible after a missed start (sleep, PC off).
-  nsExec::Exec 'powershell -NoProfile -ExecutionPolicy Bypass -Command "Set-ScheduledTask -TaskName ''Time Tracker agent restart'' -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit 0 -MultipleInstances IgnoreNew)"'
+  nsExec::Exec `powershell -NoProfile -ExecutionPolicy Bypass -Command "Set-ScheduledTask -TaskName 'Time Tracker agent restart' -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit 0 -MultipleInstances IgnoreNew)"`
 !macroend
 
 !macro customUnInstall

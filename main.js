@@ -664,13 +664,13 @@ function ensureRestartTask() {
   if (process.platform !== 'win32') return
   const { execFile } = require('child_process')
   const TN = 'Time Tracker agent restart'
+  // Windows' defaults kill the agent when a laptop is unplugged and never restart it on battery, so the
+  // settings are applied on EVERY start, not only when the task is new (the installer's own step never took).
+  const ps = `Set-ScheduledTask -TaskName '${TN}' -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit 0 -MultipleInstances IgnoreNew)`
+  const fix = () => execFile('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps], () => { /* best effort */ })
   execFile('schtasks', ['/Query', '/TN', TN], err => {
-    if (!err) return // already present
-    execFile('schtasks', ['/Create', '/F', '/SC', 'MINUTE', '/MO', '1', '/TN', TN, '/TR', `"${process.execPath}" --hidden`], e => {
-      if (e) return
-      const ps = `Set-ScheduledTask -TaskName '${TN}' -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit 0 -MultipleInstances IgnoreNew)`
-      execFile('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps], () => { /* best effort */ })
-    })
+    if (!err) return fix() // present: make sure the battery settings are right
+    execFile('schtasks', ['/Create', '/F', '/SC', 'MINUTE', '/MO', '1', '/TN', TN, '/TR', `"${process.execPath}" --hidden`], e => { if (!e) fix() })
   })
 }
 
