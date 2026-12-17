@@ -46,8 +46,8 @@
     "publish": [
       {
         "provider": "github",
-        "owner": "hema2611",
-        "repo": "time-tracker-releases",
+        "owner": "timetracker-Imaginet",
+        "repo": "tracker-agent",
         "releaseType": "release"
       }
     ],
