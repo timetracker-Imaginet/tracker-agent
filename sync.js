@@ -89,7 +89,9 @@ async function sendBatch(events, token) {
     const r = await call('POST', '/api/agent/events', { version: VERSION, events }, token)
     return new Set(r.accepted || events.map(e => e.id))
   } catch (e) {
-    if (!e.status || e.status === 401 || e.status >= 500) throw e
+    // Only our API's "bad payload" answers drop events. A 404/402/403 from the host (project deleted, paused,
+    // domain moving) is the server being away, not the event being bad: keep and retry.
+    if (![400, 413, 422].includes(e.status)) throw e
     if (events.length === 1) { console.warn('Dropping an event the server rejected:', e.status, events[0] && events[0].type); return new Set([events[0].id]) }
     const mid = Math.floor(events.length / 2)
     const a = await sendBatch(events.slice(0, mid), token)
